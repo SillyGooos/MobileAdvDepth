@@ -147,6 +147,7 @@ Kaggle instructions, and checkpoint/resume behaviour.
 
 Legend: [done] complete · [partial] works but needs tuning · [todo] not started.
 A more detailed, dated snapshot lives in [`PLAN.md` §11](PLAN.md#11-implementation-status--2026-11-30).
+The same open items, ordered by what to do first, are in §9.
 
 ### Foundations
 
@@ -232,22 +233,68 @@ These are the honest blockers, in priority order. Full detail in `PLAN.md` §11.
    `attack/stage1_patch.py`, `attack/stage2_texture.py`, and `sim/ros2_interface/` are
    unwritten or placeholders.
 
-## 9. Where to start (suggested next steps)
+## 9. TODO list, in execution order
 
-1. **Write the unit tests** (`PLAN.md` §6): KF vs. hand computation, NIS on synthetic
-   Gaussians, consistency on synthetic scale/offset, ground-plane formula, homography
-   round-trip, policy state machine, Wilson/McNemar values. → `pytest -q` green.
-2. **Fix navigation + attack tuning** (issues 1–2 above) until clean runs succeed and
-   both attack families reliably hurt the undefended robot.
-3. **Calibrate the defenses** (`scripts/04_calibrate_defenses.py`) and commit a measured
-   `config/calibration.yaml`.
-4. **Run the 100-seed proxy matrix** and generate tables/figures — this is the first
-   real result set.
-5. **Implement the depth model** (`depth/model_loader.py`, `scripts/03_calibrate_depth.py`).
-6. **Implement the attack track** (`attack/compositor`, `eot`, `poster`, `stage1_patch`).
-7. **Build the Gazebo world / robot / recorder** and the live backend.
-8. **Final Gazebo trials**, then the stretch components (Student-t, disagreement,
-   adaptive attacker) and the report.
+Everything still open, ordered from what to do first to what to do last. Work the
+stages top to bottom; items inside a stage are sequential unless noted. The same
+items are grouped by area in §7.
+
+### Stage A - Do first: correctness and tuning (unblocks everything else)
+
+1. **Write the unit tests** (`PLAN.md` §6): KF vs. hand computation, NIS on
+   synthetic Gaussians, consistency on synthetic scale/offset, ground-plane formula,
+   homography round-trip, policy state machine, Wilson/McNemar values.
+   Done when `pytest -q` is green.
+2. **Fix clean navigation.** Tune `goal_radius` / `k_v` or add a short
+   pure-pursuit phase. Done when 10/10 clean seeds reach the goal with 0 collisions
+   (currently ~1/3).
+3. **Strengthen the scale attack** so `scale__none` collides like `offset__none`
+   does (raise `alpha`, shorten `poster_effective_range`, or lower `d_avoid`).
+   Do this only after step 2.
+4. **Write `scripts/04_calibrate_defenses.py`** and replace the prior
+   `config/calibration.yaml` with measured `R`, `Q`, `nis_threshold`, `window_tau`,
+   `ground_threshold`. Done when clean false-alarm rate is at most 5% and attacked
+   TPR is at least 0.8.
+
+### Stage B - Then: first real result set (proxy only, no GPU)
+
+5. **Run the 100-seed proxy matrix** (`scripts/06_eval_proxy.py`) and generate
+   tables/figures (`scripts/08_analyze.py`). This is the first defensible result set
+   and the M7 deliverable.
+
+### Stage C - Then: depth model and attack track (GPU helps)
+
+Stages B and C are independent: B is CPU-only and C wants the GPU, so they can run
+in parallel if two people are available.
+
+6. **Implement `depth/model_loader.py`**: Depth Anything V2 metric-indoor,
+   device-aware, with a differentiable forward path.
+7. **Implement `scripts/03_calibrate_depth.py`**: bias/noise vs. ground truth,
+   fit `R(d)`.
+8. **Implement `attack/compositor.py`**: differentiable inverse-homography poster
+   blending.
+9. **Implement `attack/eot.py`**: pose / scale / yaw / lighting sampling.
+10. **Implement `attack/poster.py`**: parameterisation, TV loss, save/load.
+11. **Rewrite `attack/stage1_patch.py`**: real optimisation loop with `last.pt`,
+    `best.pt`, and `train_log.jsonl` checkpointing.
+12. **Implement `attack/stage2_texture.py`**: bake the poster as a Gazebo texture
+    and fine-tune.
+
+### Stage D - Then: Gazebo backend and final trials
+
+13. **Build the Gazebo world, robot model, and camera/odometry bridge**
+    (`sim/ros2_interface/`).
+14. **Build the episode recorder and deterministic replay harness.**
+15. **Implement `scripts/07_eval_gazebo.py`.**
+16. **Run the final Gazebo trials** and regenerate the reported tables and
+    figures.
+
+### Stage E - Last: stretch and write-up
+
+17. **Stretch components**: integrate Student-t into the filter, calibrate the
+    disagreement detector, build the adaptive attacker, and report the optimism gap.
+18. **Write the final report** (system, methodology, results including failures,
+    limitations, conclusions).
 
 ## 10. Environment notes
 
