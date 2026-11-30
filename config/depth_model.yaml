@@ -1,0 +1,8 @@
+# Depth model configuration
+model_name: "depth_anything_v2"   # options: depth_anything_v2, zoe_depth, metric3d
+input_channels: 3
+min_depth: 0.1
+max_depth: 30.0
+model_path: "pretrained/Depth_Anything_V2_Metric_indoor"
+precision: fp32
+use_depth_calibration: true

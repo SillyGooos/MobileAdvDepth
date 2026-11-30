@@ -1,0 +1,6 @@
+# Robot configuration for mobile adversarial depth project
+sector_count: 8
+sector_angle_deg: 45
+odom_noise_kx: 0.05
+odom_noise_ky: 0.1
+wheel_drift_rate_cm_per_s: 0.02
