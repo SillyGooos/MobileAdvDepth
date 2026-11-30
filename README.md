@@ -1,4 +1,4 @@
-# `mobile_adv_depth` — Adversarial Depth Estimation for Monocular Robot Navigation
+# MobileAdvDepth — Adversarial Depth Estimation for Monocular Robot Navigation
 
 **Course:** Mobile Robotics (Senior Fall)
 **Team:** Muhammad Haroon Ahmad & Muhammad Sheis Hussain
