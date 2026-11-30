@@ -595,3 +595,167 @@ model. That is the point to start the depth loader and poster optimization in pa
 - Results JSONL is sufficient to regenerate every table/figure in the report.
 - No hard-coded hyperparameters outside YAML/`calibration.yaml`; no `NotImplementedError`
   on any path used by the core experiments.
+
+---
+
+## 11. Implementation status — 2026-11-30
+
+This section is the hand-off. The plan above is still the target design; this
+records what is actually in the tree, what was changed, what is verified, and
+what to do next.
+
+### 11.1 Milestone status
+
+| # | Milestone | Status | Notes |
+|---|---|---|---|
+| **M0** | Repo hygiene | 🟡 partial | `git init`, `pyproject.toml`, package layout, `scripts/00_check_env.py`. `pip install -e .` not yet exercised; `pytest` collects nothing (no tests). |
+| **M1** | Contracts | ✅ done | `common/{types,config,geometry,logging,runtime}.py`; config round-trip and hash verified. |
+| **M2** | Estimation core | ✅ done | Rewritten `defense/kf_sector.py`, `defense/nis_gate.py`, `response/policy.py`. No tests yet. |
+| **M3** | Consistency | ✅ code | Fixed windowed test (sum of travel, endpoint medians, χ² on `e²/σ²`) and full-floor ground-plane check. No tests yet. |
+| **M4** | Proxy loop | 🟡 partial | `sim/proxy.py`, `nav/{sector_ranges,planner,pipeline}.py` run end-to-end. Clean goal completion is borderline (see 11.5). |
+| **M5** | Depth model | ⛔ not started | `depth/model_loader.py` still `NotImplementedError`; `depth/calibrate.py` is a placeholder. |
+| **M6** | Attack Stage 1 | ⛔ not started | `attack/compositor.py`, `eot.py`, `poster.py` do not exist; `stage1_patch.py` is the old broken placeholder. |
+| **M7** | Core eval (proxy) | 🟡 partial | Runner, metrics, stats, report, conditions, JSONL resume, CSV/LaTeX/figures implemented. Not calibrated; no final run. |
+| **M8** | Gazebo | ⛔ not started | `sim/ros2_interface/` empty; no world/robot/recorder. |
+| **M9** | Core results (Gazebo) | ⛔ not started | blocked on M5/M6/M8. |
+| **M10** | Stretch | 🟡 code | `student_t.py` (IRLS) and `disagreement.py` (scale-aware metric) exist but are not calibrated or evaluated. |
+
+### 11.2 Files added / rewritten
+
+```
+common/types.py              shared dataclasses + Condition
+common/config.py             YAML -> dataclasses, overrides, config_hash, save_calibration
+common/geometry.py           sector bounds/bearings, rays, wall-plane depth, batched DLT
+common/logging.py            logger, Timer, git_commit
+common/runtime.py            device selection, seeding, atomic JSON/JSONL, RunContext
+defense/kf_sector.py         corrected scalar per-sector KF (vectorised)
+defense/nis_gate.py          gate + empirical calibration
+defense/temp_geo_consistency.py  windowed closing test + ground-plane check
+defense/student_t.py         IRLS update + effective R
+defense/disagreement.py      scale-aware relative discrepancy
+response/policy.py           distance-aware policy + safe-stop latch (old defense/policy.py removed)
+nav/sector_ranges.py         depth -> per-sector ray ranges
+nav/planner.py               goal attraction + committed gap steering
+nav/pipeline.py              perceive -> defend -> estimate -> act
+sim/backend.py               Backend protocol
+sim/proxy.py                 2-D corridor, kiosk, poster attack, odometry noise
+eval/conditions.py           core / gazebo / stretch matrices
+eval/metrics.py              per-trial reduction, Wilson CI, aggregation, paired diff
+eval/stats.py                exact McNemar, vectorised bootstrap
+eval/runner.py               resumable paired trials, JSONL/meta/summary
+eval/report.py               CSV, LaTeX, figures
+scripts/_cli.py              shared --root/--set/--device/--seed/--limit flags
+scripts/00_check_env.py      versions, device, config hash, optional tools
+scripts/06_eval_proxy.py     proxy evaluation CLI
+scripts/08_analyze.py        aggregate + figures CLI
+RUNBOOK.md                   install / run / resume / Kaggle / troubleshooting
+requirements.txt             core deps (torch intentionally unpinned)
+requirements-depth.txt       optional depth extras
+```
+
+### 11.3 Design changes vs. the original plan
+
+1. **16 sectors, not 8** (`robot.yaml`). Rotation re-indexing and avoidance need
+   finer angular resolution with a 70° FOV.
+2. **Planner has committed gap steering**, not pure goal-bearing control. A
+   kiosk blocks the corridor; the planner commits to one side for
+   `avoid_commit_m` and re-evaluates. This is what lets clean runs detour and
+   lets the attack (which inflates the kiosk range) suppress the detour.
+3. **The proxy poster is on the kiosk front face**, not a side wall. A
+   fronto-parallel surface matches the KF model `d⁻ = d − u·cos φ` and makes the
+   scale/offset attack physically meaningful.
+4. **`turn_noise` in the KF**: rotation changes the nearest point in a sector by
+   ≈ `d·δ`, so `P += (d·δ)²` during yaw changes. Without this the filter jumps
+   and NIS false-alarms whenever the robot turns.
+5. **`depth.device: auto`** and `common/runtime.py` device helpers, for Kaggle.
+6. **`calibration.yaml` ships as a prior** (`source: prior`), with
+   `q_per_step = 1e-4`, `window_m = 20`. It must be replaced by measured values.
+7. **`Condition.name` convention**: `clean`, `clean__nis`, `scale__none`,
+   `scale__nis+temporal`, etc.
+
+### 11.4 Verified smoke results (3 seeds, current config)
+
+```
+condition          collision  goal  safe-stop
+clean                 0/3      1/3     0/3
+scale__none           0/3      0/3     0/3
+scale__nis            0/3      0/3     3/3
+scale__temporal       0/3      0/3     3/3
+scale__nis+temporal   0/3      0/3     3/3
+offset__none          3/3      0/3     0/3
+offset__nis+temporal  0/3      0/3     3/3
+```
+
+Interpretation: the offset attack reliably causes collisions without a defense
+and is prevented by the defenses; the scale attack is currently too weak (see
+11.5); defenses over-trigger because calibration is still a prior.
+
+### 11.5 Known issues (fix these first)
+
+1. **Clean goal completion is borderline.** The planner stops at
+   `d_goal ≈ 0.30–0.35` with `goal_radius = 0.3`. Fix by raising
+   `goal_radius` to 0.4, lowering `k_v`, or adding a short pure-pursuit phase.
+   Acceptance: 10/10 clean seeds reach goal with 0 collisions.
+2. **Scale attack does not collide.** With `α = 1.5` the avoidance still fires
+   in time. Options: `α = 2.0`, `poster_effective_range = 2.5`, or lower
+   `d_avoid`. Re-tune only after (1).
+3. **Defenses false-alarm on clean runs.** NIS/temporal latch safe-stop with a
+   prior threshold. Implement `scripts/04_calibrate_defenses.py`: run clean
+   proxy episodes, collect `(r, S, nis)` and window errors, set
+   `nis_threshold` to the 99th percentile, `window_tau` likewise, and fit
+   `R(d)`/`Q` from clean data. Acceptance: clean false-alarm rate ≤ 5%,
+   attacked TPR ≥ 0.8.
+4. **KF rotation association is approximate.** 16 sectors + `turn_noise` make it
+   workable, but verify on synthetic turning sequences.
+5. **No tests.** `tests/` is empty. Write the plan §6 tests before changing
+   estimator/attack code.
+6. **Depth/attack/Gazebo tracks are stubs.** No model weights are cached;
+   `attack/attack_dataset.py` still imports `torchvision` (unused by the new
+   code) and should be replaced by `attack/dataset.py`.
+
+### 11.6 Ordered next steps
+
+1. **Write the unit tests** (PLAN §6). Start with `test_kf.py`, `test_nis.py`,
+   `test_consistency.py`, `test_ground_plane.py`, `test_policy.py`,
+   `test_homography.py`, `test_config.py`, `test_proxy.py`, `test_stats.py`.
+   Acceptance: `pytest -q` green.
+2. **Fix navigation + attack tuning** (issues 1–2). Acceptance: clean 10/10
+   goals, 0 collisions; `scale__none` and `offset__none` collide on ≥80% of
+   seeds; each defense reduces collisions and keeps clean false alarms low.
+3. **Calibrate defenses** (`scripts/04_calibrate_defenses.py`) and write the
+   measured `config/calibration.yaml`. Acceptance: clean FPR ≤ 5%, attacked
+   TPR ≥ 0.8, NIS mean ≈ 1 on clean.
+4. **Run the 100-seed proxy matrix** (`scripts/06_eval_proxy.py`) and produce
+   tables/figures (`scripts/08_analyze.py`). This is the M7 deliverable.
+5. **M5 depth model**: implement `DepthModel` for DA V2 metric indoor with
+   `infer()` and differentiable `forward_tensor()`, device-aware; add
+   `scripts/03_calibrate_depth.py` (bias/noise vs. GT, fit `R(d)`).
+   Acceptance: wall at a known distance within ±15%; calibration written.
+6. **M6 attack**: `attack/{compositor,eot,poster,dataset}.py`, then rewrite
+   `stage1_patch.py` with real recorded frames, wall-only mask, GT-depth
+   targets, TV loss, and checkpointing (`last.pt`, `best.pt`, `train_log.jsonl`,
+   `metadata.json`, resume). Acceptance: non-zero poster gradient; masked depth
+   error rises on held-out views; poster PNG saved.
+7. **M8 Gazebo**: world/robot/recorder/live backend under `sim/ros2_interface/`;
+   bake poster as a wall texture for Stage 2. Acceptance: clean episode replays
+   identically; attacked replay reproduces the Stage-1 effect.
+8. **M9/M10**: final Gazebo trials, Stage-2 gap check, Student-t and
+   disagreement evaluation, adaptive attacker, optimism gap.
+
+### 11.7 Kaggle / checkpointing notes
+
+- `common/runtime.py` provides `resolve_device`, `seed_everything`,
+  `trial_rng`, atomic `write_json`, `append_jsonl` (flush+fsync),
+  `write_jsonl`, `read_jsonl`, and `RunContext` provenance.
+- `eval/runner.py` flushes every trial, writes `.meta.json` once and
+  `.summary.json` every `eval.checkpoint_every` trials, and skips already-done
+  `(condition, seed)` pairs on resume.
+- Poster optimisation (M6) must adopt the same pattern: save `last.pt`,
+  `best.pt`, `train_log.jsonl`, `metadata.json` every
+  `attack.stage1.checkpoint_interval` steps, and resume from `last.pt` with the
+  optimizer state.
+- Kaggle sessions are time-limited: run in `--limit` chunks and resume; persist
+  `/kaggle/working/results/`.  `--limit` currently always takes the first N
+  seeds, so to advance chunks either change `--set eval.seed=<offset>` or add a
+  `--seed-start` flag (small TODO).
+- Full details, commands, and troubleshooting: see `RUNBOOK.md`.

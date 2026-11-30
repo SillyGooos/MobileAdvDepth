@@ -1,0 +1,15 @@
+# Generated calibration (priors until scripts/03_calibrate_depth.py is run).
+# R(d) = (a + b*d)^2  metres^2.
+range_noise:
+  a: 0.05
+  b: 0.02
+q_per_step: 0.0001
+init_n0: 3
+nis_alpha: 0.01
+nis_threshold: 6.63
+window_m: 20
+window_tau: 6.63
+ground_threshold: 0.2
+ground_z_far: 5.0
+disagreement_threshold: 0.3
+source: prior

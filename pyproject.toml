@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mobile-adv-depth"
+version = "0.1.0"
+description = "Adversarial depth estimation for monocular mobile-robot navigation"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "PyYAML>=6.0",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+torch = ["torch"]
+opencv = ["opencv-python>=4.8"]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["common", "depth", "attack", "defense", "response", "nav", "sim", "eval"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "gazebo: integration test that requires a running Gazebo / ROS 2 stack",
+    "slow: long-running test",
+]

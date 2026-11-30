@@ -1,31 +1,40 @@
-# Adversarial poster attack configuration
+# Adversarial poster attack configuration.
 poster_width_m: 0.8
 poster_height_m: 0.6
-poster_texture_size: [512, 384]  # W x H in pixels
+poster_texture_size: [512, 384]    # W x H in pixels
 
-# Attack target families
-# Scale: D_target = alpha * D_gt  (wall appears farther by factor alpha)
-# Offset: D_target = D_gt + delta (wall appears farther by constant delta)
-attack_families:
+# D_target = alpha * D_gt   (scale)   or   D_target = D_gt + delta (offset)
+families:
   - name: scale
     alpha: 1.5
+    delta_m: 0.0
   - name: offset
+    alpha: 1.0
     delta_m: 1.0
 
-# Stage 1: image-space compositing
 stage1:
-  num_optimization_steps: 2000
+  steps: 300
   learning_rate: 0.05
-  tv_weight: 1e-4
-  pose_distribution:
+  tv_weight: 1.0e-4
+  batch_views: 2
+  val_interval: 25
+  early_stop_patience: 4
+  init: noise
+  mask_dilate: 0.15
+  wall_tol_m: 0.3
+  eot:
     distance_range_m: [0.5, 5.0]
     lateral_offset_range_m: [-1.0, 1.0]
-    yaw_range_deg: [-30, 30]
-  lighting_augmentation: true
+    yaw_range_deg: [-30.0, 30.0]
+    min_area_px: 1500.0
+    brightness: 0.2
+    contrast: 0.2
+    gamma: [0.8, 1.25]
+    blur_prob: 0.3
+    noise_std: 0.01
 
-# Stage 2: simulator texture fine-tuning
 stage2:
   enabled: true
-  num_fine_tune_steps: 500
+  steps: 500
   learning_rate: 0.01
-  gazebo_render_resolution: [640, 480]
+  render_resolution: [640, 480]

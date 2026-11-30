@@ -1,6 +1,45 @@
-# Robot configuration for mobile adversarial depth project
-sector_count: 8
-sector_angle_deg: 45
+# Robot, sensor, and shared-control configuration.
+sector_count: 16
+hfov_deg: 70.0
+sector_overlap: 0.0
+
+camera:
+  width: 640
+  height: 480
+  hfov_deg: 70.0
+  # fx/fy/cx/cy left null -> derived from hfov and resolution
+  fx: null
+  fy: null
+  cx: null
+  cy: null
+
+camera_height_m: 0.7
+robot_radius: 0.2
+max_range: 8.0
+
+# Odometry noise (fraction of commanded motion / drift).
 odom_noise_kx: 0.05
 odom_noise_ky: 0.1
 wheel_drift_rate_cm_per_s: 0.02
+
+planner:
+  k_w: 1.5
+  w_max: 1.0
+  k_v: 1.0
+  v_max: 0.5
+  d_hard_stop: 0.45
+  goal_radius: 0.3
+  d_avoid: 2.0
+  avoid_angle_deg: 30.0
+  avoid_commit_m: 2.0
+  k_obs: 1.0
+  side_bias: 0.05
+
+# Shared response policy — identical for every defense.
+policy:
+  n_stop: 5
+  m_clear: 5
+  v_max: 0.5
+  decel: 0.8
+  d_safe: 0.5
+  sigma_k: 3.0

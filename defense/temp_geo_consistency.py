@@ -1,134 +1,186 @@
-"""Temporal and geometric consistency tests as adversarial depth defenses.
+"""Temporal and geometric consistency defenses.
 
-Two core mechanisms:
-  1. Windowed closing-distance test (compare odometric travel vs. depth decrease).
-  2. Ground-plane check (analytic floor depth from camera intrinsics).
+1. :class:`WindowedClosingTest` — compares the measured decrease in range over
+   a window with the *sum* of odometric travel along the sector bearing
+   (proposal Eq. 5).  Detects scale attacks; blind to pure offset attacks.
+2. :class:`GroundPlaneCheck` — analytic floor depth from camera intrinsics.
+   Detects attacks that corrupt the floor, not just the wall.
 
-Both interfaces produce a binary flag per step that triggers the common response
-policy: sector range propagated by odometry only; speed limited to avoid collision;
-stop after N consecutive flags.
+Both emit a per-sector / per-frame boolean flag consumed by the shared
+response policy.
 """
 
 from __future__ import annotations
 
-from typing import Optional
+from collections import deque
 
 import numpy as np
 from scipy.stats import chi2
 
+from common.types import Intrinsics
 
+
+# --------------------------------------------------------------------------- #
+# Windowed closing test
+# --------------------------------------------------------------------------- #
 class WindowedClosingTest:
-    """Compare measured decrease in range over a window with odometric travel.
+    """Per-sector windowed consistency of depth decrease vs. odometry.
 
-    Equation (5) from proposal:
-        e_k = (z_{k-m} - z_k) - sum_{i=k-m+1..k} ui,
-        sigma_e^2 = 2*R + sum_{i=k-m+1..k} Q_i,
-        flag if |e_k| / sigma_e > tau (chi-square threshold).
+    For a window of ``m`` steps::
+
+        e       = (z_old - z_new) - (s_new - s_old)
+        sigma2  = 2 R + sum_i Q_i
+        flag    = e^2 / sigma2 > tau          (tau = chi2.ppf(0.99, 1))
+
+    ``s`` is cumulative odometric travel projected on the sector bearing,
+    ``s_j += u * cos(phi_j)``.
     """
 
-    def __init__(self, m: int = 5,
-                 R: float = 0.2,
-                 Q: float = 0.01,
-                 tau: Optional[float] = None):
-        """
-        Args:
-            m: window size (steps).
-            R: measurement noise variance (meters^2) — calibrated from clean data.
-            Q: odometry process noise variance per step.
-            tau: chi-square threshold; if None, use 99% quantile of chi2(1).
-        """
-        self.m = m
+    def __init__(self, m: int = 5, R: float = 0.04, Q: float = 0.01,
+                 tau: float | None = None, n_sectors: int | None = None,
+                 reset_on_turn_rad: float = 0.15) -> None:
+        self.m = max(2, int(m))
         self.R = R
         self.Q = Q
-        self.tau = tau if tau is not None else float(chi2.ppf(0.99, 1))
+        self.tau = float(tau) if tau is not None else float(chi2.ppf(0.99, 1))
+        self.reset_on_turn_rad = float(reset_on_turn_rad)
+        self._J = int(n_sectors) if n_sectors is not None else None
+        self._hist: list[deque] = []
+        self._s = np.zeros(0)
+        self._last_yaw = None
 
-    def __call__(self,
-                 zk: float,
-                 z_km: float,          # depth reading m steps ago
-                 uk: float,            # odometric displacement this step
-                 Q_k: Optional[float] = None) -> bool:
-        """
-        Args:
-            zk: current depth-derived range.
-            z_km: depth-derived range m steps ago.
-            uk: odometric displacement this step (meters along bearing).
-            Q_k: process noise variance this step (defaults to self.Q).
+    # ------------------------------------------------------------------ #
+    def _ensure(self, J: int) -> None:
+        if self._J == J and len(self._hist) == J:
+            return
+        self._J = J
+        self._hist = [deque(maxlen=self.m + 1) for _ in range(J)]
+        self._s = np.zeros(J, dtype=np.float64)
+        self._last_yaw = None
 
-        Returns:
-            True if flagged (closing speed inconsistent), False otherwise.
-        """
-        sigma_e2 = 2.0 * self.R + (Q_k if Q_k is not None else self.Q) * self.m
-        e_k = (z_km - zk) - uk * self.m
-        if sigma_e2 <= 0:
-            return False
-        ratio = abs(e_k) / np.sqrt(sigma_e2)
-        return ratio > self.tau
+    def reset(self) -> None:
+        if self._J is not None:
+            self._hist = [deque(maxlen=self.m + 1) for _ in range(self._J)]
+            self._s = np.zeros(self._J, dtype=np.float64)
+        self._last_yaw = None
 
-    def last_error(self, zk: float, z_km: float, uk: float) -> float:
-        """Return raw e_k for diagnostics."""
-        sigma_e2 = 2.0 * self.R + self.Q * self.m
-        return (z_km - zk) - uk * self.m
+    # ------------------------------------------------------------------ #
+    def update(self, ranges: np.ndarray, valid: np.ndarray, u: float,
+               phi: np.ndarray, yaw: float | None = None) -> np.ndarray:
+        """Advance one step and return ``(J,)`` flags."""
+        z = np.asarray(ranges, dtype=np.float64).reshape(-1)
+        valid = np.asarray(valid, dtype=bool).reshape(-1) & np.isfinite(z)
+        phi = np.asarray(phi, dtype=np.float64).reshape(-1)
+        J = z.shape[0]
+        self._ensure(J)
+
+        if yaw is not None and self._last_yaw is not None:
+            if abs(yaw - self._last_yaw) > self.reset_on_turn_rad:
+                # sector correspondence is no longer valid after a large turn
+                for h in self._hist:
+                    h.clear()
+        if yaw is not None:
+            self._last_yaw = yaw
+
+        travel = float(u) * np.cos(phi)  # (J,)
+        self._s = self._s + travel
+        flags = np.zeros(J, dtype=bool)
+        R = np.broadcast_to(np.asarray(self.R, dtype=np.float64), (J,))
+        Q = np.broadcast_to(np.asarray(self.Q, dtype=np.float64), (J,))
+
+        for j in range(J):
+            if not valid[j]:
+                self._hist[j].clear()
+                continue
+            self._hist[j].append((float(self._s[j]), float(z[j])))
+            if len(self._hist[j]) < self.m + 1:
+                continue
+            hist = list(self._hist[j])
+            old = hist[: min(3, len(hist))]
+            new = hist[-min(3, len(hist)):]
+            z_old = float(np.median([h[1] for h in old]))
+            s_old = float(np.median([h[0] for h in old]))
+            z_new = float(np.median([h[1] for h in new]))
+            s_new = float(np.median([h[0] for h in new]))
+            e = (z_old - z_new) - (s_new - s_old)
+            sigma2 = 2.0 * float(R[j]) + self.m * float(Q[j])
+            if sigma2 > 0:
+                flags[j] = (e * e) / sigma2 > self.tau
+        return flags
+
+    # Convenience for one-off scalar checks / tests ---------------------- #
+    @staticmethod
+    def closing_error(z_old: float, z_new: float,
+                      s_old: float, s_new: float) -> float:
+        return (z_old - z_new) - (s_new - s_old)
+
+    def flag_scalar(self, z_old: float, z_new: float, s_old: float,
+                    s_new: float, sigma2: float | None = None) -> bool:
+        if sigma2 is None:
+            sigma2 = 2.0 * float(self.R) + self.m * float(self.Q)
+        e = self.closing_error(z_old, z_new, s_old, s_new)
+        return bool(sigma2 > 0 and (e * e) / sigma2 > self.tau)
 
 
+# --------------------------------------------------------------------------- #
+# Ground-plane check
+# --------------------------------------------------------------------------- #
 class GroundPlaneCheck:
-    """Absolute geometry-based check using known camera height and intrinsics.
+    """Absolute geometry check using the analytic floor depth.
 
-    The analytic depth of floor pixels at row v is approximately:
-        z_gp(u) ≈ fy * h / (v - cy)
-    where h = camera height, fy = focal length, cy = principal point row.
-
-    The flag is raised when median relative error on floor pixels exceeds a threshold.
+    For a level camera at height ``h`` the optical-axis depth of the floor at
+    image row ``v`` is ``z_gp(v) = fy * h / (v - cy)``.  All floor pixels are
+    sampled (not a centre column), restricted to rows with ``z_gp <= z_far``.
     """
 
-    def __init__(self,
-                 camera_height_m: float = 0.7,
-                 focal_length_fy: Optional[float] = None,
-                 principal_point_cy: Optional[int] = None,
-                 ground_plane_threshold: float = 0.2):
-        """
-        Args:
-            camera_height_m: robot camera height above ground.
-            focal_length_fy: focal length in pixels; if None, use image width / (2*tan(fov/2)).
-            principal_point_cy: cy pixel row; if None, use image height / 2.
-            ground_plane_threshold: fractional error threshold; flag if median
-                |ftheta(u) - zgp(u)| / zgp(u) > threshold.
-        """
-        self.camera_height_m = camera_height_m
-        self.focal_length_fy = focal_length_fy
-        self.principal_point_cy = principal_point_cy
-        self.threshold = ground_plane_threshold
+    def __init__(self, camera_height_m: float = 0.7,
+                 intrinsics: Intrinsics | None = None,
+                 focal_length_fy: float | None = None,
+                 principal_point_cy: float | None = None,
+                 threshold: float = 0.2, z_far: float = 5.0,
+                 min_pixels: int = 200) -> None:
+        self.h = float(camera_height_m)
+        self.K = intrinsics
+        self.fy = float(focal_length_fy) if focal_length_fy is not None else None
+        self.cy = float(principal_point_cy) if principal_point_cy is not None else None
+        self.threshold = float(threshold)
+        self.z_far = float(z_far)
+        self.min_pixels = int(min_pixels)
 
-    def __call__(self,
-                 depth_map: np.ndarray,
-                 v_indices: Optional[np.ndarray] = None) -> bool:
-        """Flag if floor pixels show large depth-prediction error.
+    def _params(self, H: int, W: int) -> tuple[float, float]:
+        fy = self.fy if self.fy is not None else (
+            self.K.fy if self.K is not None else W / 2.0
+        )
+        cy = self.cy if self.cy is not None else (
+            self.K.cy if self.K is not None else H / 2.0
+        )
+        return float(fy), float(cy)
 
-        Args:
-            depth_map: (H, W) float depth prediction.
-            v_indices: rows to check; defaults to bottom half of image.
+    def score(self, depth: np.ndarray) -> float:
+        """Median relative floor-depth error, or ``NaN`` if too few pixels."""
+        depth = np.asarray(depth, dtype=np.float64)
+        H, W = depth.shape
+        fy, cy = self._params(H, W)
+        if self.h <= 0 or fy <= 0:
+            return float("nan")
+        v0 = int(np.ceil(cy + fy * self.h / self.z_far))
+        v0 = max(0, min(H - 1, v0))
+        v = np.arange(v0, H, dtype=np.float64)[:, None]
+        if v.size == 0:
+            return float("nan")
+        z_gp = fy * self.h / np.maximum(v - cy, 1e-6)
+        pred = depth[v0:H, :]
+        ok = np.isfinite(pred) & (pred > 0) & np.isfinite(z_gp) & (z_gp > 0)
+        ok &= z_gp <= self.z_far * 1.5
+        if int(ok.sum()) < self.min_pixels:
+            return float("nan")
+        rel = np.abs(pred[ok] - np.broadcast_to(z_gp, pred.shape)[ok]) / \
+            np.broadcast_to(z_gp, pred.shape)[ok]
+        return float(np.median(rel))
 
-        Returns:
-            True if ground-plane error > threshold, False otherwise.
-        """
-        h = self.camera_height_m
-        H, W = depth_map.shape
-        fy = self.focal_length_fy if self.focal_length_fy is not None else W / 2.0
-        cy = self.principal_point_cy if self.principal_point_cy is not None else H / 2
+    def __call__(self, depth: np.ndarray) -> bool:
+        s = self.score(depth)
+        return bool(np.isfinite(s) and s > self.threshold)
 
-        if v_indices is None:
-            v_indices = np.arange(H // 2, H)
-
-        # Analytic ground-plane depth
-        vp = v_indices.astype(float)
-        zgp = fy * h / (vp - cy)  # (N,)
-
-        # Predicted depth at those rows
-        pred = depth_map[v_indices, W // 2]  # sample centre pixel row
-        # Guard against divide by zero
-        nonzero = zgp != 0
-        if not np.any(nonzero):
-            return False
-
-        rel_err = np.abs(pred[nonzero] - zgp[nonzero]) / zgp[nonzero]
-        median_err = np.median(rel_err) if rel_err.size else 0.0
-        return median_err > self.threshold
+    def flag(self, depth: np.ndarray) -> bool:
+        return self(depth)

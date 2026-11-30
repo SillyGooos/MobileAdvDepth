@@ -1,14 +1,19 @@
-torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
+# Core scientific stack.  Install with:  pip install -r requirements.txt
 numpy>=1.26
-opencv-python>=4.8
-matplotlib>=3.8
 scipy>=1.11
 PyYAML>=6.0
-tqdm>=4.66
-transforms3d>=0.4
-imageio>=2.34
-trimesh>=4.0
-pyqt5>=5.15
-# ROS 2 system packages (apt): ros-lyrical-rclpy, ros-lyrical-cv-bridge,
-# ros-lyrical-geometry-msgs, ros-lyrical-nav-msgs, ros-lyrical-sensor-msgs,
-# ros-lyrical-std-msgs, ros-lyrical-tf2-ros-py, ros-lyrical-gz-sim
+matplotlib>=3.8
+pytest>=8
+
+# PyTorch is intentionally NOT pinned here.
+#   * Kaggle: a CUDA build is preinstalled — do not reinstall it.
+#   * Local CPU: pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   * Local GPU: install the matching CUDA wheel from pytorch.org.
+#
+# Depth-model extras (only needed once the DA V2 loader is wired):
+#   pip install -r requirements-depth.txt
+#
+# ROS 2 Lyrical / Gazebo are system apt packages, not pip:
+#   ros-lyrical-rclpy ros-lyrical-cv-bridge ros-lyrical-geometry-msgs
+#   ros-lyrical-nav-msgs ros-lyrical-sensor-msgs ros-lyrical-std-msgs
+#   ros-lyrical-tf2-ros-py ros-lyrical-gz-sim

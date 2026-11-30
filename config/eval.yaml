@@ -1,20 +1,20 @@
-# Evaluation configuration
+# Evaluation protocol.
 n_trials: 100
 seed: 42
 wilson_ci_level: 0.95
 bootstrap_ci_bootstraps: 1000
-mccnemar_alternative: exact
+mcnemar_alternative: exact
+output_dir: data/results
+max_steps: 400
+dt: 0.1
+conditions: []          # empty -> eval.conditions.core_conditions()
 primary_metrics:
   - collision_rate
   - safe_stop_rate
   - goal_completion_rate
   - min_clearance
-  - depth_error_masked
-  - depth_error_full
   - detection_tpr
   - detection_fpr
   - detection_delay_frames
   - clean_scene_false_alarm_rate
-  - latency_ms
   - latency_total_ms
-  - memory_mb

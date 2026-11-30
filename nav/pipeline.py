@@ -1,0 +1,175 @@
+"""Per-step orchestration: perceive -> defend -> estimate -> act.
+
+The pipeline consumes an :class:`Observation` (sector ranges), never images.
+All defense modules see the same innovation statistics and the same response
+policy, which is what makes their comparison fair.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from common.config import ProjectConfig
+from common.logging import get_logger
+from common.types import (Command, DefenseOutput, Innovation, Observation, Pose)
+from defense.kf_sector import SectorKalmanFilter
+from defense.nis_gate import NISGate
+from defense.student_t import StudentTDefense
+from defense.temp_geo_consistency import GroundPlaneCheck, WindowedClosingTest
+from nav.planner import ReactivePlanner
+from response.policy import ResponsePolicy
+
+LOG = get_logger(__name__)
+
+KNOWN_DEFENSES = ("nis", "temporal", "ground", "student_t")
+
+
+@dataclass
+class PipelineOutput:
+    command: Command
+    defense: DefenseOutput
+    innovation: Innovation
+    d_hat: np.ndarray
+    sigma: np.ndarray
+    safe_stop: bool = False
+    scores: dict[str, np.ndarray] = field(default_factory=dict)
+
+
+class Pipeline:
+    def __init__(self, cfg: ProjectConfig, defenses: tuple[str, ...] = ()) -> None:
+        for d in defenses:
+            if d not in KNOWN_DEFENSES:
+                raise ValueError(f"unknown defense {d!r}; choose from {KNOWN_DEFENSES}")
+        self.cfg = cfg
+        self.defenses = tuple(defenses)
+        J = cfg.robot.sector_count
+        self.phi = cfg.sector_table.bearings
+
+        cal = cfg.calibration
+        self.kf = SectorKalmanFilter(
+            R=cal.R,
+            Q=cal.q_per_step,
+            n_sectors=J,
+            d_min=max(0.05, cfg.robot.robot_radius * 0.5),
+            init_n0=cal.init_n0,
+        )
+        self.nis = NISGate(alpha=cal.nis_alpha, threshold=cal.nis_threshold)
+        self.window = WindowedClosingTest(
+            m=cal.window_m,
+            R=float(cal.R(1.0)),
+            Q=cal.q_per_step,
+            tau=cal.window_tau,
+            n_sectors=J,
+        )
+        self.ground = GroundPlaneCheck(
+            camera_height_m=cfg.robot.camera_height_m,
+            intrinsics=cfg.robot.intrinsics(),
+            threshold=cal.ground_threshold,
+            z_far=cal.ground_z_far,
+        )
+        self.student_t = StudentTDefense()
+        self.policy = ResponsePolicy(
+            n_stop=cfg.robot.policy.n_stop,
+            m_clear=cfg.robot.policy.m_clear,
+            v_max=cfg.robot.policy.v_max,
+            decel=cfg.robot.policy.decel,
+            d_safe=cfg.robot.policy.d_safe,
+            sigma_k=cfg.robot.policy.sigma_k,
+        )
+        self.planner = ReactivePlanner(
+            cfg.robot.planner,
+            robot_radius=cfg.robot.robot_radius,
+            max_range=cfg.robot.max_range,
+            bearings=self.phi,
+        )
+        self._warned_no_depth = False
+
+    # ------------------------------------------------------------------ #
+    def reset(self) -> None:
+        self.kf.reset()
+        self.window.reset()
+        self.policy.reset()
+        self._warned_no_depth = False
+
+    # ------------------------------------------------------------------ #
+    def step(self, obs: Observation, pose: Pose, goal: tuple[float, float],
+             u: float, yaw_delta: float,
+             depth: np.ndarray | None = None) -> PipelineOutput:
+        J = obs.count
+        phi = self.phi
+        if phi.shape[0] != J:
+            raise ValueError(f"observation has {J} sectors, config has {phi.shape[0]}")
+
+        # 1. predict ---------------------------------------------------- #
+        self.kf.predict(u=u, phi=phi, yaw_delta=yaw_delta)
+        d_prior = self.kf.d_hat.copy()
+        sigma_prior = self.kf.sigma.copy()
+
+        # 2. innovations and defense flags ------------------------------ #
+        innov = self.kf.innovate(obs.ranges, obs.valid)
+        flags = np.zeros(J, dtype=bool)
+        scores: dict[str, np.ndarray] = {}
+
+        if "nis" in self.defenses:
+            nis_flags, nis = self.nis(innov.r, innov.S)
+            nis_flags = np.asarray(nis_flags, dtype=bool) & obs.valid
+            flags |= nis_flags
+            scores["nis"] = np.asarray(nis, dtype=np.float64)
+
+        if "student_t" in self.defenses:
+            w = np.asarray(self.student_t.weight(innov.r, innov.S), dtype=np.float64)
+            st_flags = np.isfinite(w) & (w < self.student_t.w_min) & obs.valid
+            flags |= st_flags
+            scores["student_t_weight"] = w
+
+        if "temporal" in self.defenses:
+            tf = self.window.update(obs.ranges, obs.valid, u, phi, yaw=pose.theta)
+            flags |= tf
+            scores["temporal"] = tf.astype(np.float64)
+
+        if "ground" in self.defenses:
+            if depth is None:
+                if not self._warned_no_depth:
+                    LOG.warning("ground-plane defense requested but no depth map supplied")
+                    self._warned_no_depth = True
+            else:
+                g_score = self.ground.score(depth)
+                if np.isfinite(g_score):
+                    scores["ground_rel_error"] = np.array([g_score])
+                    if g_score > self.ground.threshold:
+                        flags[:] = True  # global, not sector-specific
+
+        # 3. shared response policy ------------------------------------- #
+        policy_cmd, exclude = self.policy.step(
+            flags, d_prior, sigma_prior,
+            d_safe=self.cfg.robot.policy.d_safe,
+            decel=self.cfg.robot.policy.decel,
+        )
+
+        # 4. filter update, excluding flagged sectors ------------------- #
+        self.kf.update(obs.ranges, obs.valid, exclude=exclude)
+        self.kf.inflate((~obs.valid) | exclude)
+
+        # 5. plan on the filtered estimate (odometry-propagated when excluded) #
+        nav_ranges = np.where(np.isfinite(self.kf.d_hat), self.kf.d_hat, obs.ranges)
+        nav_valid = np.isfinite(nav_ranges)
+        command = self.planner.step(
+            pose, goal, nav_ranges, nav_valid, policy_cmd,
+            raw_ranges=obs.ranges, bearings=self.phi, travel=u,
+        )
+
+        return PipelineOutput(
+            command=command,
+            defense=DefenseOutput(flags=flags, exclude=exclude, scores=scores),
+            innovation=innov,
+            d_hat=self.kf.d_hat,
+            sigma=self.kf.sigma,
+            safe_stop=self.policy.safe_stop,
+            scores=scores,
+        )
+
+
+def build_pipeline(cfg: ProjectConfig, defenses: tuple[str, ...] = ()) -> Pipeline:
+    return Pipeline(cfg, defenses)
