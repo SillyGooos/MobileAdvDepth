@@ -145,69 +145,69 @@ Kaggle instructions, and checkpoint/resume behaviour.
 
 ## 7. Status checklist
 
-Legend: ✅ done · 🟡 partial / works but needs tuning · ⛔ not started.
+Legend: [done] complete · [partial] works but needs tuning · [todo] not started.
 A more detailed, dated snapshot lives in [`PLAN.md` §11](PLAN.md#11-implementation-status--2026-11-30).
 
 ### Foundations
 
-- [x] ✅ Package layout, `pyproject.toml`, git repository
-- [x] ✅ Shared contracts: `Observation`, `Command`, `TrialRecord`, `Condition`, …
-- [x] ✅ Config system: YAML → validated dataclasses, `--set` overrides, `config_hash`
-- [x] ✅ Geometry helpers: sector bounds/bearings, pixel→ray, wall-plane depth, batched homography
-- [x] ✅ Runtime helpers: device auto-select (cuda/cpu), seeding, atomic JSON, fsynced JSONL
+- [x] [done] Package layout, `pyproject.toml`, git repository
+- [x] [done] Shared contracts: `Observation`, `Command`, `TrialRecord`, `Condition`, …
+- [x] [done] Config system: YAML → validated dataclasses, `--set` overrides, `config_hash`
+- [x] [done] Geometry helpers: sector bounds/bearings, pixel→ray, wall-plane depth, batched homography
+- [x] [done] Runtime helpers: device auto-select (cuda/cpu), seeding, atomic JSON, fsynced JSONL
 
 ### Estimation & defenses
 
-- [x] ✅ Correct scalar per-sector Kalman filter (predict/update, rotation handling)
-- [x] ✅ NIS gate + empirical calibration helper
-- [x] ✅ Windowed temporal/geometric consistency test
-- [x] ✅ Ground-plane check (needs a depth map; runs on Gazebo, not proxy)
-- [x] ✅ Student-t robust update and depth-disagreement metric (code exists, uncalibrated)
-- [x] ✅ Shared distance-aware response policy with safe-stop latch
-- [ ] ⛔ Unit tests for any of the above (`tests/` is empty)
+- [x] [done] Correct scalar per-sector Kalman filter (predict/update, rotation handling)
+- [x] [done] NIS gate + empirical calibration helper
+- [x] [done] Windowed temporal/geometric consistency test
+- [x] [done] Ground-plane check (needs a depth map; runs on Gazebo, not proxy)
+- [x] [done] Student-t robust update and depth-disagreement metric (code exists, uncalibrated)
+- [x] [done] Shared distance-aware response policy with safe-stop latch
+- [ ] [todo] Unit tests for any of the above (`tests/` is empty)
 
 ### Navigation
 
-- [x] ✅ Depth map → per-sector ranges (`nav/sector_ranges.py`)
-- [x] ✅ Reactive planner with committed gap steering (`nav/planner.py`)
-- [x] ✅ Per-step orchestration perceive→defend→estimate→plan (`nav/pipeline.py`)
-- [ ] 🟡 Clean runs reach the goal reliably (currently ~1/3 seeds; see §8)
+- [x] [done] Depth map → per-sector ranges (`nav/sector_ranges.py`)
+- [x] [done] Reactive planner with committed gap steering (`nav/planner.py`)
+- [x] [done] Per-step orchestration perceive→defend→estimate→plan (`nav/pipeline.py`)
+- [ ] [partial] Clean runs reach the goal reliably (currently ~1/3 seeds; see §8)
 
 ### Simulation
 
-- [x] ✅ `ProxyBackend`: 2-D corridor, kiosk, poster attack, odometry noise
-- [x] ✅ Scale and offset attack models in the proxy
-- [ ] ⛔ Gazebo world, robot model, camera/odometry bridge
-- [ ] ⛔ Episode recorder + deterministic replay harness
+- [x] [done] `ProxyBackend`: 2-D corridor, kiosk, poster attack, odometry noise
+- [x] [done] Scale and offset attack models in the proxy
+- [ ] [todo] Gazebo world, robot model, camera/odometry bridge
+- [ ] [todo] Episode recorder + deterministic replay harness
 
 ### Depth & attack (the hard, unwritten parts)
 
-- [ ] ⛔ `depth/model_loader.py` — Depth Anything V2 metric-indoor, device-aware, differentiable path
-- [ ] ⛔ `depth/calibrate.py` — bias/noise vs. ground truth, fit `R(d)`
-- [ ] ⛔ `attack/compositor.py` — differentiable inverse-homography poster blending
-- [ ] ⛔ `attack/eot.py` — pose / scale / yaw / lighting sampling
-- [ ] ⛔ `attack/poster.py` — parameterisation, TV loss, save/load
-- [ ] ⛔ `attack/stage1_patch.py` — real optimisation loop with checkpoints
-- [ ] ⛔ `attack/stage2_texture.py` — bake as Gazebo texture and fine-tune
+- [ ] [todo] `depth/model_loader.py` — Depth Anything V2 metric-indoor, device-aware, differentiable path
+- [ ] [todo] `depth/calibrate.py` — bias/noise vs. ground truth, fit `R(d)`
+- [ ] [todo] `attack/compositor.py` — differentiable inverse-homography poster blending
+- [ ] [todo] `attack/eot.py` — pose / scale / yaw / lighting sampling
+- [ ] [todo] `attack/poster.py` — parameterisation, TV loss, save/load
+- [ ] [todo] `attack/stage1_patch.py` — real optimisation loop with checkpoints
+- [ ] [todo] `attack/stage2_texture.py` — bake as Gazebo texture and fine-tune
 
 ### Evaluation
 
-- [x] ✅ Condition matrix (clean / scale / offset × none / nis / temporal / both)
-- [x] ✅ Metrics: collision, goal, safe-stop, clearance, TPR/FPR, detection delay
-- [x] ✅ Statistics: Wilson CI, exact McNemar, bootstrap
-- [x] ✅ Resumable paired runner: JSONL flush per trial, `.meta.json`, periodic `.summary.json`
-- [x] ✅ Reporting: CSV, LaTeX, outcome/delay/latency figures
-- [x] ✅ CLIs: `00_check_env`, `06_eval_proxy`, `08_analyze`
-- [ ] ⛔ `scripts/04_calibrate_defenses.py` (measure thresholds, replace the prior calibration)
-- [ ] ⛔ `scripts/03_calibrate_depth.py`
-- [ ] ⛔ `scripts/07_eval_gazebo.py`
-- [ ] ⛔ Full 100-seed proxy matrix + final tables/figures
+- [x] [done] Condition matrix (clean / scale / offset × none / nis / temporal / both)
+- [x] [done] Metrics: collision, goal, safe-stop, clearance, TPR/FPR, detection delay
+- [x] [done] Statistics: Wilson CI, exact McNemar, bootstrap
+- [x] [done] Resumable paired runner: JSONL flush per trial, `.meta.json`, periodic `.summary.json`
+- [x] [done] Reporting: CSV, LaTeX, outcome/delay/latency figures
+- [x] [done] CLIs: `00_check_env`, `06_eval_proxy`, `08_analyze`
+- [ ] [todo] `scripts/04_calibrate_defenses.py` (measure thresholds, replace the prior calibration)
+- [ ] [todo] `scripts/03_calibrate_depth.py`
+- [ ] [todo] `scripts/07_eval_gazebo.py`
+- [ ] [todo] Full 100-seed proxy matrix + final tables/figures
 
 ### Documentation
 
-- [x] ✅ `PLAN.md` (spec + status), `RUNBOOK.md` (how to run), this `README.md`
-- [x] ✅ `requirements.txt` (core) and `requirements-depth.txt` (optional extras)
-- [ ] ⛔ Final written report
+- [x] [done] `PLAN.md` (spec + status), `RUNBOOK.md` (how to run), this `README.md`
+- [x] [done] `requirements.txt` (core) and `requirements-depth.txt` (optional extras)
+- [ ] [todo] Final written report
 
 ---
 
