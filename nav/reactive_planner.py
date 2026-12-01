@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from common.config import PlannerConfig
-from common.types import Command, Pose
+from common.configcommon.configuration_loader import PlannerConfig
+from common.typescommon.shared_data_contracts import Command, Pose
 
 
 def wrap_angle(a: float) -> float:

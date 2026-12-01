@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from common.config import load_config, parse_set_args  # noqa: E402
+from common.configcommon.configuration_loader import load_config, parse_set_args  # noqa: E402
 
 
 def base_parser(description: str) -> argparse.ArgumentParser:

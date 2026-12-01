@@ -18,7 +18,7 @@ from typing import Callable
 
 import numpy as np
 
-from common.types import Innovation
+from common.typescommon.shared_data_contracts import Innovation
 
 Noise = float | np.ndarray | Callable[[np.ndarray], np.ndarray]
 

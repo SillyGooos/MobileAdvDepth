@@ -17,7 +17,7 @@ from typing import Any, get_args, get_origin, get_type_hints
 import numpy as np
 import yaml
 
-from .types import Intrinsics, SectorTable
+from .types.shared_data_contracts import Intrinsics, SectorTable
 
 CALIBRATION_HINT = (
     "calibration.yaml is missing or incomplete. Run "
@@ -99,7 +99,7 @@ class RobotConfig:
         return self.camera.intrinsics()
 
     def sector_table(self) -> SectorTable:
-        from .geometry import make_sector_table
+        from .geometry.sector_geometry_helpers import make_sector_table
 
         return make_sector_table(
             self.sector_count, np.deg2rad(self.hfov_deg),

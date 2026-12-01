@@ -17,8 +17,8 @@ from pathlib import Path
 
 from _cli import base_parser, load, ROOT
 
-from common.config import config_hash
-from common.runtime import device_summary, write_json
+from common.configcommon.configuration_loader import config_hash
+from common.runtimecommon.execution_runtime_helpers import device_summary, write_json
 
 
 def main() -> int:

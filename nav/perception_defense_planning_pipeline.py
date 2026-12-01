@@ -11,15 +11,15 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from common.config import ProjectConfig
-from common.logging import get_logger
-from common.types import (Command, DefenseOutput, Innovation, Observation, Pose)
-from defense.kf_sector import SectorKalmanFilter
-from defense.nis_gate import NISGate
-from defense.student_t import StudentTDefense
-from defense.temp_geo_consistency import GroundPlaneCheck, WindowedClosingTest
-from nav.planner import ReactivePlanner
-from response.policy import ResponsePolicy
+from common.configcommon.configuration_loader import ProjectConfig
+from common.loggingcommon.project_logger import get_logger
+from common.typescommon.shared_data_contracts import (Command, DefenseOutput, Innovation, Observation, Pose)
+from defense.kf_sectordefense.per_sector_kalman_filter import SectorKalmanFilter
+from defense.nis_gatedefense.nis_anomaly_gate import NISGate
+from defense.student_tdefense.student_t_robust_filter import StudentTDefense
+from defense.temp_geo_consistencydefense.temporal_geometric_consistency_checker import GroundPlaneCheck, WindowedClosingTest
+from nav.plannernav.reactive_planner import ReactivePlanner
+from response.policyresponse.distance_aware_response_policy import ResponsePolicy
 
 LOG = get_logger(__name__)
 

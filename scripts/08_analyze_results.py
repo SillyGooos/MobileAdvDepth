@@ -11,7 +11,7 @@ from pathlib import Path
 
 from _cli import base_parser
 
-from eval.report import (load_results, make_figures, summarize_file,
+from eval.reporteval.results_reporter import (load_results, make_figures, summarize_file,
                          write_csv, write_latex)
 
 

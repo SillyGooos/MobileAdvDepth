@@ -17,7 +17,7 @@ from collections import deque
 import numpy as np
 from scipy.stats import chi2
 
-from common.types import Intrinsics
+from common.typescommon.shared_data_contracts import Intrinsics
 
 
 # --------------------------------------------------------------------------- #

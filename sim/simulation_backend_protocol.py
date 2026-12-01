@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Protocol, runtime_checkable
 
-from common.types import Command, Condition, Observation, Pose, StepInfo
+from common.typescommon.shared_data_contracts import Command, Condition, Observation, Pose, StepInfo
 
 
 @runtime_checkable

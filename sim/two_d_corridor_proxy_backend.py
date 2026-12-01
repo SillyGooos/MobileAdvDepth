@@ -17,8 +17,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from common.config import ProjectConfig
-from common.types import (Command, Condition, Observation, Pose, StepInfo)
+from common.configcommon.configuration_loader import ProjectConfig
+from common.typescommon.shared_data_contracts import (Command, Condition, Observation, Pose, StepInfo)
 
 
 @dataclass(frozen=True)

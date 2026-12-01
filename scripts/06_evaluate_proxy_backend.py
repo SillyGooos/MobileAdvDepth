@@ -23,9 +23,9 @@ from pathlib import Path
 
 from _cli import base_parser, load
 
-from eval.conditions import core_conditions
-from eval.runner import default_seeds, run_experiment
-from sim.proxy import ProxyBackend
+from eval.conditionseval.experiment_conditions import core_conditions
+from eval.runnereval.paired_trial_runner import default_seeds, run_experiment
+from sim.proxysim.two_d_corridor_proxy_backend import ProxyBackend
 
 
 def main() -> int:

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from common.types import Command
+from common.typescommon.shared_data_contracts import Command
 
 
 class ResponsePolicy:
