@@ -24,3 +24,6 @@ install/
 .idea/
 .vscode/
 *.pdf
+
+# Project-local skill guide — not committed
+skill.md
