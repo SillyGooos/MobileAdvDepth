@@ -5,15 +5,15 @@ Examples
 --------
 Quick smoke (5 seeds, all core conditions, resume-safe)::
 
-    python scripts/06_eval_proxy.py --limit 5 --out data/results/smoke.jsonl
+    python scripts/06_evaluate_proxy_backend.py --limit 5 --out data/results/smoke.jsonl
 
 Full core matrix (100 seeds)::
 
-    python scripts/06_eval_proxy.py --out data/results/core_proxy.jsonl
+    python scripts/06_evaluate_proxy_backend.py --out data/results/core_proxy.jsonl
 
 Selected conditions only::
 
-    python scripts/06_eval_proxy.py --conditions scale__none scale__nis \
+    python scripts/06_evaluate_proxy_backend.py --conditions scale__none scale__nis \
         --limit 10 --step-logs
 """
 
@@ -21,11 +21,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from _cli import base_parser, load
+from shared_cli_helpers import base_parser, load
 
-from eval.conditionseval.experiment_conditions import core_conditions
-from eval.runnereval.paired_trial_runner import default_seeds, run_experiment
-from sim.proxysim.two_d_corridor_proxy_backend import ProxyBackend
+from eval.experiment_conditions import core_conditions
+from eval.paired_trial_runner import default_seeds, run_experiment
+from sim.two_d_corridor_proxy_backend import ProxyBackend
 
 
 def main() -> int:

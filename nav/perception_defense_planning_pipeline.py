@@ -11,15 +11,15 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from common.configcommon.configuration_loader import ProjectConfig
-from common.loggingcommon.project_logger import get_logger
-from common.typescommon.shared_data_contracts import (Command, DefenseOutput, Innovation, Observation, Pose)
-from defense.kf_sectordefense.per_sector_kalman_filter import SectorKalmanFilter
-from defense.nis_gatedefense.nis_anomaly_gate import NISGate
-from defense.student_tdefense.student_t_robust_filter import StudentTDefense
-from defense.temp_geo_consistencydefense.temporal_geometric_consistency_checker import GroundPlaneCheck, WindowedClosingTest
-from nav.plannernav.reactive_planner import ReactivePlanner
-from response.policyresponse.distance_aware_response_policy import ResponsePolicy
+from common.configuration_loader import ProjectConfig
+from common.project_logger import get_logger
+from common.shared_data_contracts import (Command, DefenseOutput, Innovation, Observation, Pose)
+from defense.per_sector_kalman_filter import SectorKalmanFilter
+from defense.nis_anomaly_gate import NISGate
+from defense.student_t_robust_filter import StudentTDefense
+from defense.temporal_geometric_consistency_checker import GroundPlaneCheck, WindowedClosingTest
+from nav.reactive_planner import ReactivePlanner
+from response.distance_aware_response_policy import ResponsePolicy
 
 LOG = get_logger(__name__)
 
@@ -38,7 +38,13 @@ class PipelineOutput:
 
 
 class Pipeline:
-    def __init__(self, cfg: ProjectConfig, defenses: tuple[str, ...] = ()) -> None:
+    def __init__(self, cfg: ProjectConfig, defenses: tuple[str, ...] = (), *,
+                 stop_at_estimated_goal: bool = True) -> None:
+        """Build navigation from the project config and enabled defense names.
+
+        Set stop_at_estimated_goal to False when the caller checks arrival
+        independently of the odometry pose passed to the pipeline.
+        """
         for d in defenses:
             if d not in KNOWN_DEFENSES:
                 raise ValueError(f"unknown defense {d!r}; choose from {KNOWN_DEFENSES}")
@@ -83,6 +89,7 @@ class Pipeline:
             robot_radius=cfg.robot.robot_radius,
             max_range=cfg.robot.max_range,
             bearings=self.phi,
+            stop_at_estimated_goal=stop_at_estimated_goal,
         )
         self._warned_no_depth = False
 

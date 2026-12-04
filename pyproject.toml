@@ -24,6 +24,7 @@ packages = ["common", "depth", "attack", "defense", "response", "nav", "sim", "e
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-q"
 markers = [
     "gazebo: integration test that requires a running Gazebo / ROS 2 stack",

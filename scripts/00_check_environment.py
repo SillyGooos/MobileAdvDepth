@@ -4,8 +4,8 @@
 Verifies core imports, device selection, config loading/hashing, optional
 depth/Gazebo availability, and writes a JSON report next to ``--out``.
 
-    python scripts/00_check_env.py
-    python scripts/00_check_env.py --device cuda --out data/results/env.json
+    python scripts/00_check_environment.py
+    python scripts/00_check_environment.py --device cuda --out data/results/env.json
 """
 
 from __future__ import annotations
@@ -15,10 +15,10 @@ import shutil
 import sys
 from pathlib import Path
 
-from _cli import base_parser, load, ROOT
+from shared_cli_helpers import base_parser, load, ROOT
 
-from common.configcommon.configuration_loader import config_hash
-from common.runtimecommon.execution_runtime_helpers import device_summary, write_json
+from common.configuration_loader import config_hash
+from common.execution_runtime_helpers import device_summary, write_json
 
 
 def main() -> int:

@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from common.configcommon.configuration_loader import PlannerConfig
-from common.typescommon.shared_data_contracts import Command, Pose
+from common.configuration_loader import PlannerConfig
+from common.shared_data_contracts import Command, Pose
 
 
 def wrap_angle(a: float) -> float:
@@ -25,7 +25,14 @@ def wrap_angle(a: float) -> float:
 
 class ReactivePlanner:
     def __init__(self, cfg: PlannerConfig, robot_radius: float = 0.25,
-                 max_range: float = 8.0, bearings: np.ndarray | None = None) -> None:
+                 max_range: float = 8.0, bearings: np.ndarray | None = None, *,
+                 stop_at_estimated_goal: bool = True) -> None:
+        """Configure the planner and whether its pose estimate can end navigation.
+
+        Simulated trials can disable the estimated goal stop when the backend
+        checks arrival independently. Obstacle and policy stops still apply.
+        """
+        self.stop_at_estimated_goal = stop_at_estimated_goal
         self.cfg = cfg
         self.robot_radius = float(robot_radius)
         self.max_range = float(max_range)
@@ -92,7 +99,7 @@ class ReactivePlanner:
         dx = float(goal[0]) - pose.x
         dy = float(goal[1]) - pose.y
         dist = float(np.hypot(dx, dy))
-        if dist <= self.cfg.goal_radius:
+        if self.stop_at_estimated_goal and dist <= self.cfg.goal_radius:
             return Command(v=0.0, w=0.0, stop=True, reason="goal")
 
         goal_bearing = float(np.arctan2(dy, dx))

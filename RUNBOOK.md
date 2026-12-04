@@ -96,22 +96,22 @@ The Gazebo world/robot/recorder are **not implemented yet** (PLAN §11, M8).
 cd "…/Project/mobile_adv_depth"
 
 # 1. sanity check: versions, device, config hash, optional tools
-python scripts/00_check_env.py
+python scripts/00_check_environment.py
 
 # 2. smoke evaluation: 1 seed x selected conditions, resume-safe JSONL
-python scripts/06_eval_proxy.py \
+python scripts/06_evaluate_proxy_backend.py \
   --limit 1 \
   --conditions clean clean__nis scale__none scale__nis offset__none offset__nis \
   --out data/results/smoke.jsonl --no-resume
 
 # 3. aggregate to CSV / LaTeX / figures
-python scripts/08_analyze.py --in data/results/smoke.jsonl --figures
+python scripts/08_analyze_results.py --in data/results/smoke.jsonl --figures
 ```
 
 Full core matrix (12 conditions × 100 seeds):
 
 ```bash
-python scripts/06_eval_proxy.py --out data/results/core_proxy.jsonl
+python scripts/06_evaluate_proxy_backend.py --out data/results/core_proxy.jsonl
 ```
 
 Every script supports:
@@ -129,9 +129,9 @@ Every script supports:
 Examples:
 
 ```bash
-python scripts/06_eval_proxy.py --set eval.n_trials=10 --set robot.policy.n_stop=3
-python scripts/06_eval_proxy.py --set calibration.nis_threshold=20 --limit 20
-python scripts/06_eval_proxy.py --conditions scale__none scale__nis --step-logs
+python scripts/06_evaluate_proxy_backend.py --set eval.n_trials=10 --set robot.policy.n_stop=3
+python scripts/06_evaluate_proxy_backend.py --set calibration.nis_threshold=20 --limit 20
+python scripts/06_evaluate_proxy_backend.py --conditions scale__none scale__nis --step-logs
 ```
 
 `--step-logs` writes one JSONL per episode under
@@ -180,7 +180,7 @@ For an output `data/results/core_proxy.jsonl`:
 | `core_proxy.jsonl` | one `TrialRecord` per line, **flushed + fsynced after each trial** |
 | `core_proxy.meta.json` | config hash, git commit, seeds, conditions, device |
 | `core_proxy.summary.json` | aggregate snapshot, rewritten every `eval.checkpoint_every` trials and at the end |
-| `core_proxy_summary.csv` / `.tex` | tables from `scripts/08_analyze.py` |
+| `core_proxy_summary.csv` / `.tex` | tables from `scripts/08_analyze_results.py` |
 | `core_proxy_figures/*.png` | outcome bars with Wilson CI, detection delay, latency |
 | `core_proxy_steps/*.jsonl` | optional per-step logs (`--step-logs`) |
 
@@ -235,7 +235,7 @@ replaced by measured values from `scripts/03`/`04` before final results.
 3. Notebook:
    ```python
    !pip install -q -e /kaggle/working/mobile_adv_depth
-   !python /kaggle/working/mobile_adv_depth/scripts/00_check_env.py \
+   !python /kaggle/working/mobile_adv_depth/scripts/00_check_environment.py \
        --device cuda --out /kaggle/working/env.json
    ```
 4. Run the proxy matrix first (CPU is enough, seconds per trial).  Use the GPU
@@ -243,12 +243,12 @@ replaced by measured values from `scripts/03`/`04` before final results.
 5. Persist `/kaggle/working/results/`.  Sessions have a wall-clock limit, so
    prefer `--limit` chunks and rely on resume:
    ```bash
-   python scripts/06_eval_proxy.py --limit 25 --out /kaggle/working/results/core.jsonl
+   python scripts/06_evaluate_proxy_backend.py --limit 25 --out /kaggle/working/results/core.jsonl
    # next session: same command resumes and continues with seeds 25..49
    ```
    (Note: `--limit` always takes the first N seeds; to advance, change
    `--set eval.seed=<offset>` or add a `--seed-start` flag — see PLAN §11.)
-6. Set `depth.device=auto`; verify with `00_check_env.py` that
+6. Set `depth.device=auto`; verify with `00_check_environment.py` that
    `cuda_available: true`.
 
 Memory: CPU depth inference (ViT-S at 518 px) needs ~2–3 GB; GPU T4 is ample.
@@ -278,9 +278,10 @@ is intentionally isolated from the pure core.
 
 These are known and tracked in `PLAN.md` §11:
 
-1. **Clean goal completion is borderline** (≈1/3 seeds in the 3-seed smoke).
-   The planner stops at `d_goal ≈ 0.30–0.35` with `goal_radius = 0.3`; tune
-   `goal_radius`, `k_v`, or add a final pure-pursuit phase.
+1. **Clean proxy navigation can still time out.** With the simulator confirming
+   arrival and a 0.5 rad/s turn limit, 49 of 50 clean runs reached the 0.30 m
+   goal radius without collisions (seeds 42–91, defenses disabled). All ten
+   baseline seeds passed.
 2. **Scale attack (α = 1.5) currently does not collide** in the proxy; the
    offset attack (δ = 1 m) does (3/3).  Either strengthen α, shorten
    `poster_effective_range`, or reduce `d_avoid`; re-tune after fixing (1).
@@ -290,8 +291,8 @@ These are known and tracked in `PLAN.md` §11:
    runs.  Until then, `nis_threshold=6.63` is too aggressive.
 4. **KF rotation model is approximate** (sector re-index + turn-noise
    inflation).  With 16 sectors it is workable; expect tuning.
-5. **No unit tests yet.**  `pytest -q` currently collects nothing.  The test
-   plan is in `PLAN.md` §6.
+5. **Test coverage is partial.** Run `python -m pytest` for the current suite.
+   The full test plan is in `PLAN.md` §6.
 6. **Depth / attack / Gazebo tracks are stubs.**  `depth/model_loader.py`,
    `attack/stage1_patch.py`, `attack/stage2_texture.py`,
    `sim/ros2_interface/` still raise or are unwritten.
@@ -304,7 +305,7 @@ These are known and tracked in `PLAN.md` §11:
 |---|---|
 | `ConfigError: calibration.yaml is missing` | restore `config/calibration.yaml` or run the calibration script (planned) |
 | `ModuleNotFoundError: common` | run from the project root or `pip install -e .`; scripts add the root to `sys.path` via `_cli.py` |
-| `device=cpu` on Kaggle | start a GPU session; check `00_check_env.py` |
+| `device=cpu` on Kaggle | start a GPU session; check `00_check_environment.py` |
 | CUDA OOM during poster optimisation | lower `depth.input_size`, `attack.stage1.batch_views`, or use `vits` |
 | Results not resuming | paths must match exactly; check `(condition, seed)` keys in the JSONL |
 | Gazebo camera/odom mismatch | calibrate `R`/`Q` from recorded clean data, not SDF assumptions |
@@ -316,7 +317,7 @@ These are known and tracked in `PLAN.md` §11:
 
 From `PLAN.md` §10:
 
-- `pytest -q` green and `scripts/00_check_env.py` passes.
+- `pytest -q` green and `scripts/00_check_environment.py` passes.
 - One command reproduces a clean and an attacked proxy trial from a seed.
 - One command reproduces a Gazebo episode and its replay.
 - Results JSONL regenerates every table/figure.

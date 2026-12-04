@@ -24,7 +24,8 @@ wheel_drift_rate_cm_per_s: 0.02
 
 planner:
   k_w: 1.5
-  w_max: 1.0
+  # rad/s. Gentler turns reduce accumulated yaw error in proxy wheel odometry.
+  w_max: 0.5
   k_v: 1.0
   v_max: 0.5
   d_hard_stop: 0.45

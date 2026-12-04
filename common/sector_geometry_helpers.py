@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .types.shared_data_contracts import Intrinsics, Pose
+from .shared_data_contracts import Intrinsics, Pose
 
 
 # --------------------------------------------------------------------------- #
@@ -49,7 +49,7 @@ def sector_bearings(J: int, hfov: float, width: int) -> np.ndarray:
 
 
 def make_sector_table(J: int, hfov: float, width: int, overlap: float = 0.0):
-    from .types.shared_data_contracts import SectorTable
+    from .shared_data_contracts import SectorTable
 
     return SectorTable(
         bounds=sector_bounds(J, hfov, width, overlap),
