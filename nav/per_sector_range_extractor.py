@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from common.typescommon.shared_data_contracts import Intrinsics, SectorTable
+from common.shared_data_contracts import Intrinsics, SectorTable
 
 
 def extract_ranges(

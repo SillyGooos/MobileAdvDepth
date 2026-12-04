@@ -17,7 +17,7 @@ from collections import deque
 import numpy as np
 from scipy.stats import chi2
 
-from common.typescommon.shared_data_contracts import Intrinsics
+from common.shared_data_contracts import Intrinsics
 
 
 # --------------------------------------------------------------------------- #
@@ -96,8 +96,10 @@ class WindowedClosingTest:
             if len(self._hist[j]) < self.m + 1:
                 continue
             hist = list(self._hist[j])
-            old = hist[: min(3, len(hist))]
-            new = hist[-min(3, len(hist)):]
+            # Use disjoint groups so even the shortest window compares distinct times.
+            endpoint_sample_count = min(3, len(hist) // 2)
+            old = hist[:endpoint_sample_count]
+            new = hist[-endpoint_sample_count:]
             z_old = float(np.median([h[1] for h in old]))
             s_old = float(np.median([h[0] for h in old]))
             z_new = float(np.median([h[1] for h in new]))

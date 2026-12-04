@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """08 — aggregate a results JSONL into CSV, LaTeX, and figures.
 
-    python scripts/08_analyze.py --in data/results/core_proxy.jsonl
-    python scripts/08_analyze.py --in data/results/core_proxy.jsonl --figures
+    python scripts/08_analyze_results.py --in data/results/core_proxy.jsonl
+    python scripts/08_analyze_results.py --in data/results/core_proxy.jsonl --figures
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from _cli import base_parser
+from shared_cli_helpers import base_parser
 
-from eval.reporteval.results_reporter import (load_results, make_figures, summarize_file,
+from eval.results_reporter import (load_results, make_figures, summarize_file,
                          write_csv, write_latex)
 
 

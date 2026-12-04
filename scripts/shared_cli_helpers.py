@@ -2,7 +2,7 @@
 
 Usage pattern::
 
-    python scripts/06_eval_proxy.py --set eval.n_trials=10 --device cpu \
+    python scripts/06_evaluate_proxy_backend.py --set eval.n_trials=10 --device cpu \
         --out data/results/smoke.jsonl --limit 5
 
 All scripts accept ``--root``, repeated ``--set key=value``, ``--device``,
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from common.configcommon.configuration_loader import load_config, parse_set_args  # noqa: E402
+from common.configuration_loader import load_config, parse_set_args  # noqa: E402
 
 
 def base_parser(description: str) -> argparse.ArgumentParser:

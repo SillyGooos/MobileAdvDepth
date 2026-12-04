@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from common.typescommon.shared_data_contracts import TrialRecord
+from common.shared_data_contracts import TrialRecord
 
 
 @dataclass
@@ -185,7 +185,7 @@ def paired_differences(records: list[dict], cond_a: str, cond_b: str,
         return {"n": 0, "b": 0, "c": 0, "p_value": float("nan")}
     b_only = sum(1 for s in seeds if a[s] and not b[s])
     c_only = sum(1 for s in seeds if not a[s] and b[s])
-    from eval.statseval.statistical_significance_tests import mcnemar_exact
+    from eval.statistical_significance_tests import mcnemar_exact
 
     return {
         "n": len(seeds),

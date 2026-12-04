@@ -88,19 +88,19 @@ checks (used to measure the "optimism gap" of the defenses).
 
 ## 4. Architecture in one minute
 
-- **Pure NumPy core, thin adapters.** All algorithms operate on arrays and dataclasses;
-  ROS 2 / Gazebo live only under `sim/ros2_interface/`. Everything runs without a
-  simulator.
+- **NumPy navigation core.** The planner and defenses consume arrays and
+  dataclasses. The 2-D proxy workflow runs on CPU. ROS 2 and Gazebo integration
+  is planned.
 - **One observation contract.** The stack consumes `Observation(ranges, valid,
   floor_rel_error, stamp)` — not images. Sensor front-ends produce it.
 - **Two backends, one runner.**
   - `ProxyBackend` — fast 2-D ray-cast corridor with an analytic poster model. Used for
     development and statistics (seconds per trial, CPU only).
-  - `GazeboBackend` — live rendered corridor. Used for the final reported numbers.
+  - `GazeboBackend` (planned) — rendered corridor for the final experiments.
 - **Deterministic replay.** Every trial is a pure function of `(condition, seed)`, so
-  clean and attacked runs share starts/layouts and results are reproducible.
-- **Config is the only source of numbers.** All hyperparameters live in
-  `config/*.yaml`; nothing is hard-coded in modules.
+  paired proxy runs share starts and layouts.
+- **Experiment configuration.** The YAML files in `config/` define robot,
+  depth model, attack, evaluation, and calibration settings.
 
 ## 5. Repository map
 
@@ -108,15 +108,15 @@ checks (used to measure the "optimism gap" of the defenses).
 mobile_adv_depth/
 ├── common/        shared contracts: types, config loader, geometry, logging, runtime
 ├── config/        robot.yaml, depth_model.yaml, attack.yaml, eval.yaml, calibration.yaml
-├── defense/       kf_sector, nis_gate, temp_geo_consistency, student_t, disagreement
-├── response/      policy.py  (distance-aware speed + safe-stop latch)
-├── nav/           sector_ranges (depth→ranges), planner, pipeline (perceive→defend→act)
-├── sim/           backend protocol, proxy.py (2-D corridor), ros2_interface/ (planned)
-├── depth/         model_loader.py (DA V2), calibrate.py            ← stubs
-├── attack/        compositor, eot, poster, stage1_patch, stage2     ← stubs
+├── defense/       Kalman filter, NIS, temporal and ground-plane checks
+├── response/      distance-aware speed control and safe-stop latch
+├── nav/           sector ranges, reactive planner, perception and defense pipeline
+├── sim/           backend protocol and 2-D corridor simulator
+├── depth/         Depth Anything V2 loader stub and calibration helpers
+├── attack/        dataset helper and poster experiment scaffolding
 ├── eval/          conditions, metrics, stats, runner (resumable), report
-├── scripts/       numbered CLIs (00_check_env, 06_eval_proxy, 08_analyze, …)
-├── tests/         unit + integration tests                          ← empty
+├── scripts/       environment check, proxy evaluation, and results analysis
+├── tests/         unit + integration tests
 ├── data/          raw / processed / posters / results
 ├── pretrained/    cached model weights (not committed)
 ├── PLAN.md        engineering spec, build order, status (§11)
@@ -129,12 +129,14 @@ mobile_adv_depth/
 ```bash
 cd "…/Project/mobile_adv_depth"
 pip install -r requirements.txt
-pip install -e .
+pip install -e '.[dev]'
+python -m pytest
 
-python scripts/00_check_env.py                 # versions, device, config hash
-python scripts/06_eval_proxy.py --limit 1 --no-resume \
-    --out data/results/smoke.jsonl             # a few paired proxy trials
-python scripts/08_analyze.py --in data/results/smoke.jsonl --figures
+python scripts/00_check_environment.py                 # versions, device, config hash
+run_dir=$(mktemp -d)
+python scripts/06_evaluate_proxy_backend.py --conditions clean --limit 10 \
+    --device cpu --out "$run_dir/clean.jsonl"
+python scripts/08_analyze_results.py --in "$run_dir/clean.jsonl"
 ```
 
 Every script accepts `--root`, `--set key=value` (repeatable), `--device`,
@@ -145,7 +147,7 @@ Kaggle instructions, and checkpoint/resume behaviour.
 
 ## 7. Status checklist
 
-Legend: [done] complete · [partial] works but needs tuning · [todo] not started.
+Checked items are implemented. Unchecked items still need implementation or validation.
 A more detailed, dated snapshot lives in [`PLAN.md` §11](PLAN.md#11-implementation-status--2026-11-30).
 The same open items, ordered by what to do first, are in §9.
 
@@ -162,17 +164,17 @@ The same open items, ordered by what to do first, are in §9.
 - [x] [done] Correct scalar per-sector Kalman filter (predict/update, rotation handling)
 - [x] [done] NIS gate + empirical calibration helper
 - [x] [done] Windowed temporal/geometric consistency test
-- [x] [done] Ground-plane check (needs a depth map; runs on Gazebo, not proxy)
-- [x] [done] Student-t robust update and depth-disagreement metric (code exists, uncalibrated)
+- [x] [done] Ground-plane check implemented for depth maps; Gazebo validation pending
+- [ ] [partial] Student-t and depth-disagreement code exists; integration and calibration remain
 - [x] [done] Shared distance-aware response policy with safe-stop latch
-- [ ] [todo] Unit tests for any of the above (`tests/` is empty)
+- [ ] [partial] The suite has 20 passing cases covering the core defenses, safety stops, statistics, and the clean proxy workflow.
 
 ### Navigation
 
-- [x] [done] Depth map → per-sector ranges (`nav/sector_ranges.py`)
-- [x] [done] Reactive planner with committed gap steering (`nav/planner.py`)
-- [x] [done] Per-step orchestration perceive→defend→estimate→plan (`nav/pipeline.py`)
-- [ ] [partial] Clean runs reach the goal reliably (currently ~1/3 seeds; see §8)
+- [x] [done] Depth map → per-sector ranges (`nav/per_sector_range_extractor.py`)
+- [x] [done] Reactive planner with committed gap steering (`nav/reactive_planner.py`)
+- [x] [done] Per-step orchestration perceive→defend→estimate→plan (`nav/perception_defense_planning_pipeline.py`)
+- [x] [done] Clean proxy baseline meets the 10-seed arrival target (see §8)
 
 ### Simulation
 
@@ -181,15 +183,12 @@ The same open items, ordered by what to do first, are in §9.
 - [ ] [todo] Gazebo world, robot model, camera/odometry bridge
 - [ ] [todo] Episode recorder + deterministic replay harness
 
-### Depth & attack (the hard, unwritten parts)
+### Depth & poster experiments
 
-- [ ] [todo] `depth/model_loader.py` — Depth Anything V2 metric-indoor, device-aware, differentiable path
-- [ ] [todo] `depth/calibrate.py` — bias/noise vs. ground truth, fit `R(d)`
-- [ ] [todo] `attack/compositor.py` — differentiable inverse-homography poster blending
-- [ ] [todo] `attack/eot.py` — pose / scale / yaw / lighting sampling
-- [ ] [todo] `attack/poster.py` — parameterisation, TV loss, save/load
-- [ ] [todo] `attack/stage1_patch.py` — real optimisation loop with checkpoints
-- [ ] [todo] `attack/stage2_texture.py` — bake as Gazebo texture and fine-tune
+- [ ] [todo] Wire up metric-indoor Depth Anything V2 in `depth/depth_anything_v2_loader.py`.
+- [ ] [partial] Extend the helpers in `depth/depth_model_calibrator.py` to fit bias and distance-dependent noise against ground truth.
+- [ ] [partial] Complete and validate the Stage 1 poster experiment in `attack/stage_one_patch_optimizer.py`.
+- [ ] [todo] Implement Stage 2 texture integration in `attack/stage_two_texture_baker.py`.
 
 ### Evaluation
 
@@ -197,11 +196,13 @@ The same open items, ordered by what to do first, are in §9.
 - [x] [done] Metrics: collision, goal, safe-stop, clearance, TPR/FPR, detection delay
 - [x] [done] Statistics: Wilson CI, exact McNemar, bootstrap
 - [x] [done] Resumable paired runner: JSONL flush per trial, `.meta.json`, periodic `.summary.json`
-- [x] [done] Reporting: CSV, LaTeX, outcome/delay/latency figures
-- [x] [done] CLIs: `00_check_env`, `06_eval_proxy`, `08_analyze`
+- [x] [done] Reporting: CSV and LaTeX summaries
+- [ ] [partial] Figure export rejects a negative error-bar value on the clean run
+- [x] [done] Environment, proxy evaluation, and reporting CLIs with an end-to-end smoke test
 - [ ] [todo] `scripts/04_calibrate_defenses.py` (measure thresholds, replace the prior calibration)
 - [ ] [todo] `scripts/03_calibrate_depth.py`
 - [ ] [todo] `scripts/07_eval_gazebo.py`
+- [ ] [todo] Oracle lidar, plain Gaussian filter, and temporal-median comparison baselines
 - [ ] [todo] Full 100-seed proxy matrix + final tables/figures
 
 ### Documentation
@@ -212,89 +213,54 @@ The same open items, ordered by what to do first, are in §9.
 
 ---
 
-## 8. Current known issues (read before you start)
+## 8. Verified results
 
-These are the honest blockers, in priority order. Full detail in `PLAN.md` §11.5.
+These runs used the CPU proxy with clean depth inputs and defenses disabled.
+The simulator confirmed arrival within 0.30 m of the goal.
 
-1. **Clean goal completion is borderline.** With the current config the planner
-   sometimes stops just short of the goal (`d_goal ≈ 0.30–0.35`, `goal_radius = 0.3`).
-   Fix by tuning `goal_radius` / `k_v` or adding a short pure-pursuit phase.
-   *Acceptance: 10/10 clean seeds reach goal, 0 collisions.*
-2. **The scale attack is currently too weak.** The offset attack causes collisions 3/3
-   in the proxy, but `α = 1.5` still gets avoided in time. Strengthen `α`, shorten the
-   poster's effective range, or lower `d_avoid` — but only *after* fixing (1).
-3. **Defenses false-alarm on clean runs.** `config/calibration.yaml` is a **prior**
-   (`source: prior`), not measured data. Implement `scripts/04_calibrate_defenses.py` to
-   set `R`, `Q`, `nis_threshold`, `window_tau`, `ground_threshold` from clean episodes.
-   *Acceptance: clean false-alarm rate ≤ 5%, attacked TPR ≥ 0.8.*
-4. **No tests.** `pytest -q` collects nothing. Write the `PLAN.md` §6 tests before
-   changing estimator or attack code.
-5. **Depth / attack / Gazebo are stubs.** `depth/model_loader.py`,
-   `attack/stage1_patch.py`, `attack/stage2_texture.py`, and `sim/ros2_interface/` are
-   unwritten or placeholders.
+| Seeds | Configuration | Reached goal | Collisions |
+|---|---|---:|---:|
+| 42–51 | Before the navigation fix | 3/10 | 0 |
+| 42–51 | Simulator-confirmed arrival and 0.5 rad/s turn limit | 10/10 | 0 |
+| 42–91 | Simulator-confirmed arrival and 0.5 rad/s turn limit | 49/50 | 0 |
 
-## 9. TODO list, in execution order
+In the earlier baseline, the planner stopped when its odometry estimate entered
+the goal radius. The simulator still measured the robot outside it. The current
+runner uses the simulator to confirm arrival while the planner steers from
+odometry. Seed 64 in the expanded run timed out about 4.05 m from the goal after
+repeated obstacle hard stops.
 
-Everything still open, ordered from what to do first to what to do last. Work the
-stages top to bottom; items inside a stage are sequential unless noted. The same
-items are grouped by area in §7.
+The test suite passes 20 cases, including the original ten clean seeds,
+standalone planner goal stopping, and safety-stop behavior. Attack outcomes and
+defense effectiveness still need fresh measurements with the current planner.
 
-### Stage A - Do first: correctness and tuning (unblocks everything else)
+## 9. Remaining work
 
-1. **Write the unit tests** (`PLAN.md` §6): KF vs. hand computation, NIS on
-   synthetic Gaussians, consistency on synthetic scale/offset, ground-plane formula,
-   homography round-trip, policy state machine, Wilson/McNemar values.
-   Done when `pytest -q` is green.
-2. **Fix clean navigation.** Tune `goal_radius` / `k_v` or add a short
-   pure-pursuit phase. Done when 10/10 clean seeds reach the goal with 0 collisions
-   (currently ~1/3).
-3. **Strengthen the scale attack** so `scale__none` collides like `offset__none`
-   does (raise `alpha`, shorten `poster_effective_range`, or lower `d_avoid`).
-   Do this only after step 2.
-4. **Write `scripts/04_calibrate_defenses.py`** and replace the prior
-   `config/calibration.yaml` with measured `R`, `Q`, `nis_threshold`, `window_tau`,
-   `ground_threshold`. Done when clean false-alarm rate is at most 5% and attacked
-   TPR is at least 0.8.
-
-### Stage B - Then: first real result set (proxy only, no GPU)
-
-5. **Run the 100-seed proxy matrix** (`scripts/06_eval_proxy.py`) and generate
-   tables/figures (`scripts/08_analyze.py`). This is the first defensible result set
-   and the M7 deliverable.
-
-### Stage C - Then: depth model and attack track (GPU helps)
-
-Stages B and C are independent: B is CPU-only and C wants the GPU, so they can run
-in parallel if two people are available.
-
-6. **Implement `depth/model_loader.py`**: Depth Anything V2 metric-indoor,
-   device-aware, with a differentiable forward path.
-7. **Implement `scripts/03_calibrate_depth.py`**: bias/noise vs. ground truth,
-   fit `R(d)`.
-8. **Implement `attack/compositor.py`**: differentiable inverse-homography poster
-   blending.
-9. **Implement `attack/eot.py`**: pose / scale / yaw / lighting sampling.
-10. **Implement `attack/poster.py`**: parameterisation, TV loss, save/load.
-11. **Rewrite `attack/stage1_patch.py`**: real optimisation loop with `last.pt`,
-    `best.pt`, and `train_log.jsonl` checkpointing.
-12. **Implement `attack/stage2_texture.py`**: bake the poster as a Gazebo texture
-    and fine-tune.
-
-### Stage D - Then: Gazebo backend and final trials
-
-13. **Build the Gazebo world, robot model, and camera/odometry bridge**
-    (`sim/ros2_interface/`).
-14. **Build the episode recorder and deterministic replay harness.**
-15. **Implement `scripts/07_eval_gazebo.py`.**
-16. **Run the final Gazebo trials** and regenerate the reported tables and
-    figures.
-
-### Stage E - Last: stretch and write-up
-
-17. **Stretch components**: integrate Student-t into the filter, calibrate the
-    disagreement detector, build the adaptive attacker, and report the optimism gap.
-18. **Write the final report** (system, methodology, results including failures,
-    limitations, conclusions).
+1. **Finish clean proxy validation.** Reproduce the hard-stop loop on seed 64
+   and test any recovery change against the ten-seed baseline. Extend coverage
+   for ground-plane geometry, homographies, sector extraction, and deterministic
+   proxy replay. See [the test plan](PLAN.md#6-test-plan).
+2. **Re-establish the proxy baselines.** Measure the current scale and offset
+   conditions with defenses disabled, and add the oracle lidar, plain Gaussian
+   filter, and temporal-median comparisons specified in the project plan.
+3. **Calibrate and validate the defenses.** Add the calibration CLI and replace
+   the provisional values in `config/calibration.yaml` with measured range and
+   process noise and detection thresholds. Evaluate on held-out seeds. The
+   project targets a clean false-alarm rate of at most 5% and an attacked
+   true-positive rate of at least 80%. Ground-plane calibration needs rendered
+   depth frames.
+4. **Run the full proxy experiment.** Fix figure export and test it with 0%
+   and 100% outcome rates. Run the 12 core conditions over 100 shared evaluation
+   seeds and publish paired comparisons, confidence intervals, collision and
+   goal rates, safe stops, detection delay, and runtime.
+5. **Build the rendered experiment.** Wire up metric-indoor Depth Anything V2,
+   build the ROS 2/Gazebo corridor and robot bridge, record synchronized RGB,
+   depth ground truth, and odometry, and fit the depth model's range bias and
+   noise. Complete the poster experiment and its Gazebo texture integration,
+   then run the rendered trials.
+6. **Write the final report.** Present the proxy and Gazebo results, include
+   failure cases and limitations, and document how to reproduce the tables and
+   figures. Student-t and second-model disagreement experiments are stretch work.
 
 ## 10. Environment notes
 

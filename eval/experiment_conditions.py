@@ -7,7 +7,7 @@ runs are paired.
 
 from __future__ import annotations
 
-from common.typescommon.shared_data_contracts import Condition
+from common.shared_data_contracts import Condition
 
 
 def _mk(attack: str, defenses: tuple[str, ...], backend: str) -> Condition:

@@ -14,12 +14,12 @@ from typing import Callable, Iterable
 
 import numpy as np
 
-from common.configcommon.configuration_loader import ProjectConfig, config_hash
-from common.runtimecommon.execution_runtime_helpers import (RunContext, append_jsonl, ensure_dir, read_jsonl,
+from common.configuration_loader import ProjectConfig, config_hash
+from common.execution_runtime_helpers import (RunContext, append_jsonl, ensure_dir, read_jsonl,
                             write_json, write_jsonl)
-from common.typescommon.shared_data_contracts import Condition, Pose, TrialRecord
-from eval.metricseval.trial_metrics_calculator import TrialStep, aggregate, compute_trial_record
-from nav.pipelinenav.perception_defense_planning_pipeline import Pipeline
+from common.shared_data_contracts import Condition, Pose, TrialRecord
+from eval.trial_metrics_calculator import TrialStep, aggregate, compute_trial_record
+from nav.perception_defense_planning_pipeline import Pipeline
 
 BackendFactory = Callable[[Condition], object]
 
@@ -41,7 +41,9 @@ def run_episode(cfg: ProjectConfig, condition: Condition, seed: int,
                 verbose: bool = False) -> tuple[TrialRecord, list[TrialStep]]:
     """Run one episode and return its record and per-step log."""
     backend.reset(condition, seed)
-    pipeline = Pipeline(cfg, condition.defenses)
+    # The backend confirms arrival from ground truth. Keep steering from
+    # odometry even if drift makes the estimated pose enter the goal early.
+    pipeline = Pipeline(cfg, condition.defenses, stop_at_estimated_goal=False)
 
     steps: list[TrialStep] = []
     step_rows: list[dict] = []
