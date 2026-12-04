@@ -47,7 +47,7 @@ class WindowedClosingTest:
         self._J = int(n_sectors) if n_sectors is not None else None
         self._hist: list[deque] = []
         self._s = np.zeros(0)
-        self._last_yaw = None
+        self._yaw_history: deque[float] = deque(maxlen=self.m + 1)
 
     # ------------------------------------------------------------------ #
     def _ensure(self, J: int) -> None:
@@ -56,35 +56,51 @@ class WindowedClosingTest:
         self._J = J
         self._hist = [deque(maxlen=self.m + 1) for _ in range(J)]
         self._s = np.zeros(J, dtype=np.float64)
-        self._last_yaw = None
+        self._yaw_history.clear()
 
     def reset(self) -> None:
         if self._J is not None:
             self._hist = [deque(maxlen=self.m + 1) for _ in range(self._J)]
             self._s = np.zeros(self._J, dtype=np.float64)
-        self._last_yaw = None
+        self._yaw_history.clear()
 
     # ------------------------------------------------------------------ #
     def update(self, ranges: np.ndarray, valid: np.ndarray, u: float,
                phi: np.ndarray, yaw: float | None = None) -> np.ndarray:
-        """Advance one step and return ``(J,)`` flags."""
+        """Advance one step and return one flag per sector."""
+        return self.score_step(ranges, valid, u, phi, yaw=yaw) > self.tau
+
+    def score_step(self, ranges: np.ndarray, valid: np.ndarray, u: float,
+                   phi: np.ndarray, yaw: float | None = None) -> np.ndarray:
+        """Advance the window and return per-sector normalized errors.
+
+        Ranges and travel are in metres, and bearings and yaw are in radians.
+        Sectors with an incomplete window or invalid variance return NaN.
+        """
         z = np.asarray(ranges, dtype=np.float64).reshape(-1)
         valid = np.asarray(valid, dtype=bool).reshape(-1) & np.isfinite(z)
         phi = np.asarray(phi, dtype=np.float64).reshape(-1)
         J = z.shape[0]
         self._ensure(J)
 
-        if yaw is not None and self._last_yaw is not None:
-            if abs(yaw - self._last_yaw) > self.reset_on_turn_rad:
-                # sector correspondence is no longer valid after a large turn
-                for h in self._hist:
-                    h.clear()
         if yaw is not None:
-            self._last_yaw = yaw
+            if self._yaw_history:
+                previous_yaw = self._yaw_history[-1]
+                yaw_delta = (yaw - previous_yaw + np.pi) % (2.0 * np.pi) - np.pi
+                yaw = previous_yaw + yaw_delta
+            self._yaw_history.append(yaw)
+            if max(self._yaw_history) - min(self._yaw_history) > self.reset_on_turn_rad:
+                # The same sector may see a different surface across this turn.
+                for history in self._hist:
+                    history.clear()
+                self._yaw_history.clear()
+                self._yaw_history.append(yaw)
+        else:
+            self._yaw_history.clear()
 
         travel = float(u) * np.cos(phi)  # (J,)
         self._s = self._s + travel
-        flags = np.zeros(J, dtype=bool)
+        scores = np.full(J, np.nan)
         R = np.broadcast_to(np.asarray(self.R, dtype=np.float64), (J,))
         Q = np.broadcast_to(np.asarray(self.Q, dtype=np.float64), (J,))
 
@@ -107,8 +123,8 @@ class WindowedClosingTest:
             e = (z_old - z_new) - (s_new - s_old)
             sigma2 = 2.0 * float(R[j]) + self.m * float(Q[j])
             if sigma2 > 0:
-                flags[j] = (e * e) / sigma2 > self.tau
-        return flags
+                scores[j] = (e * e) / sigma2
+        return scores
 
     # Convenience for one-off scalar checks / tests ---------------------- #
     @staticmethod

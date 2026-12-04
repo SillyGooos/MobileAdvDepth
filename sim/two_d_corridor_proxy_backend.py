@@ -182,6 +182,7 @@ class ProxyBackend:
         valid = np.zeros(self.J, dtype=bool)
         attacked = False
         visible = False
+        use_oracle_ranges = self.condition is not None and self.condition.range_estimator == "oracle"
 
         for j, phi in enumerate(self.phi):
             r_true, poster_hit = self._raycast(self.pose, float(phi))
@@ -199,7 +200,10 @@ class ProxyBackend:
                     r = float(np.clip(r, 0.05, self.max_range))
                     attacked = True
             sigma = float(np.sqrt(self.cfg.calibration.R(r_true)))
-            z = r + float(self.rng.normal(0.0, sigma))
+            # Draw in both modes so enabling the oracle does not itself shift
+            # the shared random stream for this observation.
+            range_noise = float(self.rng.normal(0.0, sigma))
+            z = r_true if use_oracle_ranges else r + range_noise
             if not np.isfinite(z) or z <= 0:
                 continue
             ranges[j] = np.float32(z)

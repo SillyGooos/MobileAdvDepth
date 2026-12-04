@@ -23,7 +23,7 @@ from pathlib import Path
 
 from shared_cli_helpers import base_parser, load
 
-from eval.experiment_conditions import core_conditions
+from eval.experiment_conditions import core_conditions, navigation_baselines
 from eval.paired_trial_runner import default_seeds, run_experiment
 from sim.two_d_corridor_proxy_backend import ProxyBackend
 
@@ -31,7 +31,7 @@ from sim.two_d_corridor_proxy_backend import ProxyBackend
 def main() -> int:
     p = base_parser("Paired evaluation on the 2-D proxy backend")
     p.add_argument("--conditions", nargs="*", default=None,
-                   help="condition names (default: all core conditions)")
+                   help="condition names (default: all core conditions); select clean__median or clean__oracle for navigation baselines")
     p.add_argument("--n-trials", type=int, default=None,
                    help="number of seeds (default: eval.n_trials)")
     p.add_argument("--tag", default="core_proxy", help="output filename tag")
@@ -43,10 +43,11 @@ def main() -> int:
     conditions = core_conditions("proxy")
     if args.conditions:
         wanted = set(args.conditions)
-        conditions = [c for c in conditions if c.name in wanted]
-        if not conditions:
-            print(f"no matching conditions; available: {[c.name for c in core_conditions('proxy')]}")
-            return 2
+        available_conditions = conditions + navigation_baselines()
+        unknown_names = wanted - {condition.name for condition in available_conditions}
+        if unknown_names:
+            p.error(f"unknown conditions: {', '.join(sorted(unknown_names))}")
+        conditions = [condition for condition in available_conditions if condition.name in wanted]
 
     seeds = default_seeds(cfg, args.n_trials)
     if args.limit:

@@ -9,7 +9,7 @@ changes directly to `main`/master without a development PR.
 import numpy as np
 import pytest
 
-from defense.nis_anomaly_gate import NISGate
+from defense.nis_anomaly_gate import NISGate, calibrate
 from defense.per_sector_kalman_filter import SectorKalmanFilter
 from defense.temporal_geometric_consistency_checker import WindowedClosingTest
 from eval.trial_metrics_calculator import paired_differences
@@ -113,3 +113,51 @@ def test_temporal_detector_at_minimum_window(
         for distance_m, travel_m in zip(measured_ranges_m, (0.0, 0.5, 0.5), strict=True)
     ]
     assert flags == [False, False, expected_flag]
+
+
+def test_kalman_initializes_once_using_noise_at_the_measured_range() -> None:
+    """Initialize from the warm-up median and count each reading once."""
+    sector_filter = SectorKalmanFilter(
+        R=lambda ranges_m: np.square(0.05 + 0.02 * ranges_m),
+        Q=0.0, n_sectors=1, init_n0=3,
+    )
+    valid = np.array([True])
+    for range_m in (4.0, 5.0, 6.0):
+        sector_filter.update(np.array([range_m]), valid)
+
+    assert sector_filter.d_hat[0] == pytest.approx(5.0)
+    assert sector_filter.sigma[0] ** 2 == pytest.approx((0.05 + 0.02 * 5.0) ** 2 / 3)
+
+
+def test_nis_calibration_uses_requested_alpha() -> None:
+    """Fit the requested percentile while retaining a diagnostic 99th percentile."""
+    calibration = calibrate({"nis": np.arange(101)}, alpha=0.10)
+    assert calibration.threshold == pytest.approx(90.0)
+    assert calibration.p99 == pytest.approx(99.0)
+
+
+def test_temporal_window_resets_after_accumulated_turn() -> None:
+    """Gradual turns invalidate sector correspondence across the window."""
+    detector = WindowedClosingTest(m=2, R=0.01, Q=0.0, tau=6.63, reset_on_turn_rad=0.15)
+    valid = np.array([True])
+    bearings_rad = np.array([0.0])
+    for yaw_rad, range_m in ((0.0, 4.0), (0.1, 3.0)):
+        detector.score_step(np.array([range_m]), valid, 0.0, bearings_rad, yaw=yaw_rad)
+
+    scores = detector.score_step(np.array([2.0]), valid, 0.0, bearings_rad, yaw=0.2)
+    assert np.isnan(scores[0])
+
+
+def test_temporal_window_preserves_small_turn_across_heading_wrap() -> None:
+    """Crossing ±pi does not clear an otherwise consistent angular history."""
+    detector = WindowedClosingTest(m=2, R=0.01, Q=0.0, tau=6.63)
+    valid = np.array([True])
+    bearings_rad = np.array([0.0])
+    for yaw_rad, travel_m, range_m in (
+        (np.pi - 0.02, 0.0, 3.0),
+        (-np.pi + 0.01, 0.5, 2.5),
+        (-np.pi + 0.02, 0.5, 2.0),
+    ):
+        scores = detector.score_step(np.array([range_m]), valid, travel_m, bearings_rad, yaw=yaw_rad)
+
+    assert scores[0] == pytest.approx(0.0)

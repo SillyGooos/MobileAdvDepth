@@ -167,12 +167,12 @@ The same open items, ordered by what to do first, are in §9.
 - [x] [done] Ground-plane check implemented for depth maps; Gazebo validation pending
 - [ ] [partial] Student-t and depth-disagreement code exists; integration and calibration remain
 - [x] [done] Shared distance-aware response policy with safe-stop latch
-- [ ] [partial] The suite has 20 passing cases covering the core defenses, safety stops, statistics, and the clean proxy workflow.
+- [ ] [partial] The suite has 32 passing cases covering the core defenses, safety stops, statistics, and the clean proxy workflow.
 
 ### Navigation
 
 - [x] [done] Depth map → per-sector ranges (`nav/per_sector_range_extractor.py`)
-- [x] [done] Reactive planner with committed gap steering (`nav/reactive_planner.py`)
+- [x] [done] Reactive planner with committed gap steering and hard-stop recovery (`nav/reactive_planner.py`)
 - [x] [done] Per-step orchestration perceive→defend→estimate→plan (`nav/perception_defense_planning_pipeline.py`)
 - [x] [done] Clean proxy baseline meets the 10-seed arrival target (see §8)
 
@@ -199,10 +199,10 @@ The same open items, ordered by what to do first, are in §9.
 - [x] [done] Reporting: CSV and LaTeX summaries
 - [ ] [partial] Figure export rejects a negative error-bar value on the clean run
 - [x] [done] Environment, proxy evaluation, and reporting CLIs with an end-to-end smoke test
-- [ ] [todo] `scripts/04_calibrate_defenses.py` (measure thresholds, replace the prior calibration)
+- [ ] [partial] `scripts/04_calibrate_defenses.py` fits candidate NIS and temporal thresholds and scores them on held-out clean runs.
 - [ ] [todo] `scripts/03_calibrate_depth.py`
 - [ ] [todo] `scripts/07_eval_gazebo.py`
-- [ ] [todo] Oracle lidar, plain Gaussian filter, and temporal-median comparison baselines
+- [x] [done] Proxy comparisons for the no-defense Kalman filter, three-frame temporal median, and exact-range oracle
 - [ ] [todo] Full 100-seed proxy matrix + final tables/figures
 
 ### Documentation
@@ -227,25 +227,64 @@ The simulator confirmed arrival within 0.30 m of the goal.
 In the earlier baseline, the planner stopped when its odometry estimate entered
 the goal radius. The simulator still measured the robot outside it. The current
 runner uses the simulator to confirm arrival while the planner steers from
-odometry. Seed 64 in the expanded run timed out about 4.05 m from the goal after
-repeated obstacle hard stops.
+odometry. The previous recovery timed out on seed 64 after repeated hard
+stops. The current planner holds a turn direction while stopped and carries
+that direction into the next maneuver. Seed 64 now reaches the goal in the
+navigation regression suite.
 
-The test suite passes 20 cases, including the original ten clean seeds,
-standalone planner goal stopping, and safety-stop behavior. Attack outcomes and
+The test suite passes 32 cases, including the original ten clean seeds,
+seed 64, hard-stop recovery, policy stops, and the navigation baselines. Attack outcomes and
 defense effectiveness still need fresh measurements with the current planner.
+
+### Clean navigation baselines
+
+```bash
+run_dir=$(mktemp -d)
+python scripts/06_evaluate_proxy_backend.py \
+    --conditions clean clean__median clean__oracle --limit 100 --device cpu \
+    --out "$run_dir/navigation.jsonl"
+```
+
+All three conditions use the same planner and seeds with defenses disabled.
+`clean` uses the standard Kalman estimate. `clean__median` filters each sector
+over three frames. `clean__oracle` uses exact ray ranges from the 2-D simulator
+as a lidar reference. All three navigate using noisy odometry.
+
+| Estimator | Goals reached, seeds 42–141 | Collisions |
+|---|---:|---:|
+| Kalman | 99/100 | 0 |
+| Temporal median | 90/100 | 0 |
+| Exact proxy ranges | 98/100 | 0 |
+
+The sole Kalman timeout was seed 53, which ended 0.303 m from the goal.
+Arrival still required a distance of at most 0.300 m.
+
+### Clean defense calibration
+
+```bash
+python scripts/04_calibrate_defenses.py --seed 42 --limit 10 \
+    --out /tmp/defense_calibration.json
+```
+
+The earlier measurement used the planner before the hard-stop recovery
+change. The command fits thresholds on seeds 42–51 and compares them with the
+prior on seeds 52–61. It writes a candidate report and leaves `config/calibration.yaml`
+untouched. In this run, the percentage of clean frames flagged by either gate
+fell from **84.9%** to **16.8%**. Goal completion rose from **0/10** to **10/10**,
+with zero collisions in both groups. Every trial still triggered at least
+one safe stop under both settings. The candidate missed the 5% frame
+false-alarm target, and detection performance still needs validation.
 
 ## 9. Remaining work
 
-1. **Finish clean proxy validation.** Reproduce the hard-stop loop on seed 64
-   and test any recovery change against the ten-seed baseline. Extend coverage
-   for ground-plane geometry, homographies, sector extraction, and deterministic
-   proxy replay. See [the test plan](PLAN.md#6-test-plan).
-2. **Re-establish the proxy baselines.** Measure the current scale and offset
-   conditions with defenses disabled, and add the oracle lidar, plain Gaussian
-   filter, and temporal-median comparisons specified in the project plan.
-3. **Calibrate and validate the defenses.** Add the calibration CLI and replace
-   the provisional values in `config/calibration.yaml` with measured range and
-   process noise and detection thresholds. Evaluate on held-out seeds. The
+1. **Broaden proxy validation.** Add ground-plane geometry, homography, and
+   deterministic replay coverage. See [the test plan](PLAN.md#6-test-plan).
+2. **Measure the remaining proxy conditions.** Run the scale and offset
+   conditions with defenses disabled, including the Kalman, temporal-median,
+   and oracle comparisons.
+3. **Calibrate and validate the defenses.** Use the calibration CLI to compare
+   candidate thresholds and improve range and process noise estimates before
+   replacing the priors in `config/calibration.yaml`. Evaluate on held-out seeds. The
    project targets a clean false-alarm rate of at most 5% and an attacked
    true-positive rate of at least 80%. Ground-plane calibration needs rendered
    depth frames.

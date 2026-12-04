@@ -19,7 +19,7 @@ from sim.two_d_corridor_proxy_backend import ProxyBackend
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-BASELINE_SEEDS = range(42, 52)
+BASELINE_SEEDS = (*range(42, 52), 64)
 
 
 @pytest.mark.parametrize("seed", BASELINE_SEEDS)
@@ -62,3 +62,29 @@ def test_backend_goal_confirmation_preserves_safety_stops() -> None:
     )
     assert obstacle_stop.v == 0.0
     assert obstacle_stop.reason == "hard_stop"
+
+
+def test_hard_stop_holds_turn_direction_until_ranges_clear() -> None:
+    """Changing the longest ray cannot reverse a turn while still blocked."""
+    config = load_config(PROJECT_ROOT).robot.planner
+    bearings_rad = np.array([-0.4, 0.0, 0.4])
+    planner = ReactivePlanner(config, bearings=bearings_rad)
+    pose = Pose(0.0, 0.0, 0.0)
+    goal = (5.0, 0.0)
+    clear_ranges = np.full(3, 4.0)
+    valid = np.ones(3, dtype=bool)
+    blocked_range = config.d_hard_stop / 2
+
+    first = planner.step(
+        pose, goal, clear_ranges, valid, raw_ranges=np.array([4.0, 3.0, blocked_range]),
+    )
+    second = planner.step(
+        pose, goal, clear_ranges, valid, raw_ranges=np.array([blocked_range, 3.0, 4.0]),
+    )
+    recovered = planner.step(pose, goal, clear_ranges, valid, raw_ranges=clear_ranges)
+
+    assert first.v == second.v == 0.0
+    assert first.w == second.w == config.w_max
+    assert first.reason == second.reason == "hard_stop"
+    assert recovered.v > 0.0
+    assert recovered.w > 0.0
