@@ -7,6 +7,7 @@ policy, which is what makes their comparison fair.
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -22,6 +23,8 @@ from nav.reactive_planner import ReactivePlanner
 from response.distance_aware_response_policy import ResponsePolicy
 
 LOG = get_logger(__name__)
+
+MEDIAN_WINDOW_FRAMES = 3
 
 KNOWN_DEFENSES = ("nis", "temporal", "ground", "student_t")
 
@@ -39,15 +42,23 @@ class PipelineOutput:
 
 class Pipeline:
     def __init__(self, cfg: ProjectConfig, defenses: tuple[str, ...] = (), *,
-                 stop_at_estimated_goal: bool = True) -> None:
+                 stop_at_estimated_goal: bool = True,
+                 range_estimator: str = "kalman") -> None:
         """Build navigation from the project config and enabled defense names.
 
         Set stop_at_estimated_goal to False when the caller checks arrival
-        independently of the odometry pose passed to the pipeline.
+        independently of the odometry pose passed to the pipeline. The median
+        and oracle modes are no-defense comparison baselines.
         """
         for d in defenses:
             if d not in KNOWN_DEFENSES:
                 raise ValueError(f"unknown defense {d!r}; choose from {KNOWN_DEFENSES}")
+        if range_estimator not in ("kalman", "median", "oracle"):
+            raise ValueError(f"unknown range estimator {range_estimator!r}")
+        if defenses and range_estimator != "kalman":
+            raise ValueError("comparison baselines require defenses to be disabled")
+        self.range_estimator = range_estimator
+        self._range_history: deque[np.ndarray] = deque(maxlen=MEDIAN_WINDOW_FRAMES)
         self.cfg = cfg
         self.defenses = tuple(defenses)
         J = cfg.robot.sector_count
@@ -95,6 +106,9 @@ class Pipeline:
 
     # ------------------------------------------------------------------ #
     def reset(self) -> None:
+        """Clear estimator, defense, and planner state for a new episode."""
+        self._range_history.clear()
+        self.planner.reset()
         self.kf.reset()
         self.window.reset()
         self.policy.reset()
@@ -110,9 +124,11 @@ class Pipeline:
             raise ValueError(f"observation has {J} sectors, config has {phi.shape[0]}")
 
         # 1. predict ---------------------------------------------------- #
-        self.kf.predict(u=u, phi=phi, yaw_delta=yaw_delta)
-        d_prior = self.kf.d_hat.copy()
-        sigma_prior = self.kf.sigma.copy()
+        use_kalman = self.range_estimator == "kalman"
+        if use_kalman:
+            self.kf.predict(u=u, phi=phi, yaw_delta=yaw_delta)
+        d_prior = self.kf.d_hat
+        sigma_prior = self.kf.sigma
 
         # 2. innovations and defense flags ------------------------------ #
         innov = self.kf.innovate(obs.ranges, obs.valid)
@@ -132,9 +148,9 @@ class Pipeline:
             scores["student_t_weight"] = w
 
         if "temporal" in self.defenses:
-            tf = self.window.update(obs.ranges, obs.valid, u, phi, yaw=pose.theta)
-            flags |= tf
-            scores["temporal"] = tf.astype(np.float64)
+            temporal_scores = self.window.score_step(obs.ranges, obs.valid, u, phi, yaw=pose.theta)
+            flags |= temporal_scores > self.window.tau
+            scores["temporal"] = temporal_scores
 
         if "ground" in self.defenses:
             if depth is None:
@@ -156,22 +172,37 @@ class Pipeline:
         )
 
         # 4. filter update, excluding flagged sectors ------------------- #
-        self.kf.update(obs.ranges, obs.valid, exclude=exclude)
-        self.kf.inflate((~obs.valid) | exclude)
+        if use_kalman:
+            self.kf.update(obs.ranges, obs.valid, exclude=exclude)
+            self.kf.inflate((~obs.valid) | exclude)
 
         # 5. plan on the filtered estimate (odometry-propagated when excluded) #
-        nav_ranges = np.where(np.isfinite(self.kf.d_hat), self.kf.d_hat, obs.ranges)
+        accepted_ranges = np.where(obs.valid & ~exclude, obs.ranges, np.nan)
+        estimated_ranges = self.kf.d_hat
+        if self.range_estimator == "median":
+            self._range_history.append(accepted_ranges)
+            estimated_ranges = accepted_ranges.copy()
+            observed_sectors = np.isfinite(accepted_ranges)
+            if np.any(observed_sectors):
+                # Restrict the median to sectors observed in this frame.
+                history = np.stack(self._range_history)[:, observed_sectors]
+                estimated_ranges[observed_sectors] = np.nanmedian(history, axis=0)
+        elif self.range_estimator == "oracle":
+            estimated_ranges = accepted_ranges
+        nav_ranges = np.where(np.isfinite(estimated_ranges), estimated_ranges, accepted_ranges)
         nav_valid = np.isfinite(nav_ranges)
+        if np.any(exclude) and not np.any(nav_valid) and not policy_cmd.stop:
+            policy_cmd = Command(v=0.0, w=0.0, reason="no_trusted_ranges")
         command = self.planner.step(
             pose, goal, nav_ranges, nav_valid, policy_cmd,
-            raw_ranges=obs.ranges, bearings=self.phi, travel=u,
+            raw_ranges=np.where(obs.valid, obs.ranges, np.nan), bearings=self.phi, travel=u,
         )
 
         return PipelineOutput(
             command=command,
             defense=DefenseOutput(flags=flags, exclude=exclude, scores=scores),
             innovation=innov,
-            d_hat=self.kf.d_hat,
+            d_hat=estimated_ranges,
             sigma=self.kf.sigma,
             safe_stop=self.policy.safe_stop,
             scores=scores,

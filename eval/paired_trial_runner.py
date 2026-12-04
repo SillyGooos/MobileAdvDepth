@@ -38,12 +38,21 @@ def _backend_odom(backend) -> Pose:
 
 def run_episode(cfg: ProjectConfig, condition: Condition, seed: int,
                 backend, *, step_log_path: str | Path | None = None,
-                verbose: bool = False) -> tuple[TrialRecord, list[TrialStep]]:
-    """Run one episode and return its record and per-step log."""
+                verbose: bool = False,
+                observe_scores: Callable[[dict[str, np.ndarray]], None] | None = None,
+                ) -> tuple[TrialRecord, list[TrialStep]]:
+    """Run an episode and return its record and per-step metrics.
+
+    An optional observer receives each frame of defense scores before the
+    backend advances. The observer can collect scores for calibration.
+    """
     backend.reset(condition, seed)
     # The backend confirms arrival from ground truth. Keep steering from
     # odometry even if drift makes the estimated pose enter the goal early.
-    pipeline = Pipeline(cfg, condition.defenses, stop_at_estimated_goal=False)
+    pipeline = Pipeline(
+        cfg, condition.defenses, stop_at_estimated_goal=False,
+        range_estimator=condition.range_estimator,
+    )
 
     steps: list[TrialStep] = []
     step_rows: list[dict] = []
@@ -65,6 +74,8 @@ def run_episode(cfg: ProjectConfig, condition: Condition, seed: int,
         t0 = time.perf_counter()
         out = pipeline.step(obs, pose, goal, u, yaw_delta, depth=depth)
         pipeline_ms = (time.perf_counter() - t0) * 1e3
+        if observe_scores is not None:
+            observe_scores(out.scores)
 
         t0 = time.perf_counter()
         info = backend.step(out.command)
@@ -126,6 +137,8 @@ def run_episode(cfg: ProjectConfig, condition: Condition, seed: int,
         defense=condition.defense,
         config_hash=config_hash(cfg),
     )
+    if condition.range_estimator != "kalman":
+        record.extra["range_estimator"] = condition.range_estimator
     return record, steps
 
 

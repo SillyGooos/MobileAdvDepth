@@ -54,3 +54,37 @@ def test_clean_proxy_command_line_workflow(tmp_path: Path) -> None:
     )
     assert "clean" in (report_directory / "trial_results_summary.csv").read_text()
     assert (report_directory / "trial_results_summary.tex").stat().st_size > 0
+
+
+def test_defense_calibration_uses_held_out_clean_seeds(tmp_path: Path) -> None:
+    """Verify calibration reports separate seeds and finite candidate thresholds."""
+    report_path = tmp_path / "defense_calibration.json"
+    run_project_script(
+        tmp_path, "04_calibrate_defenses.py", "--seed", "42", "--limit", "1",
+        "--out", str(report_path),
+    )
+    report = json.loads(report_path.read_text())
+    assert report["fit_seeds"] == [42]
+    assert report["validation_seeds"] == [43]
+    assert set(report["thresholds"]) == {"nis_threshold", "window_tau"}
+    assert all(0 < value < float("inf") for value in report["thresholds"].values())
+    for variant in ("prior_validation", "candidate_validation"):
+        results = report[variant]
+        assert results["frames"] > 0
+        assert results["false_alarm_rate"] == results["flagged_frames"] / results["frames"]
+
+
+def test_proxy_cli_can_run_named_navigation_baselines(tmp_path: Path) -> None:
+    """Return one paired result per selected clean estimator."""
+    output_path = tmp_path / "navigation_baselines.jsonl"
+    run_project_script(
+        tmp_path, "06_evaluate_proxy_backend.py", "--limit", "1",
+        "--conditions", "clean", "clean__median", "clean__oracle",
+        "--out", str(output_path),
+    )
+    records = [json.loads(line) for line in output_path.read_text().splitlines()]
+
+    assert [record["condition"] for record in records] == ["clean", "clean__median", "clean__oracle"]
+    assert len({record["seed"] for record in records}) == 1
+    assert records[1]["extra"]["range_estimator"] == "median"
+    assert records[2]["extra"]["range_estimator"] == "oracle"

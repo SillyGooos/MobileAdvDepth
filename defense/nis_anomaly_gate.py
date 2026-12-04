@@ -74,9 +74,11 @@ def calibrate(records: list[dict] | dict[str, np.ndarray],
     """Calibrate the gate from clean-run innovations.
 
     ``records`` may be a dict with ``nis`` arrays or a list of such dicts.
-    Returns the empirical 99th percentile as the operating threshold unless
+    Returns the empirical (1 - alpha) quantile as the operating threshold unless
     there are too few samples, in which case the theoretical value is used.
     """
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha must be between 0 and 1")
     if isinstance(records, dict):
         records = [records]
     vals = [np.asarray(r["nis"], dtype=np.float64).reshape(-1) for r in records]
@@ -96,7 +98,7 @@ def calibrate(records: list[dict] | dict[str, np.ndarray],
         mean_nis=float(np.mean(vals)),
         exceedance_fraction=float(np.mean(vals > theory)),
         p99=p99,
-        threshold=p99,
+        threshold=float(np.quantile(vals, 1.0 - alpha)),
         n=int(vals.size),
     )
 

@@ -175,35 +175,28 @@ class SectorKalmanFilter:
             valid = valid & ~exclude
 
         innov = self.innovate(z, valid)
-        R = self._R()
+        # Only sectors with a prior receive a Kalman update. The warm-up
+        # median already incorporates the last sample for new sectors.
+        update_mask = valid & self.initialized & np.isfinite(innov.S) & (innov.S > 0)
+        prior_variance = self.P[update_mask]
+        gain = prior_variance / innov.S[update_mask]
+        self.d[update_mask] += gain * innov.r[update_mask]
+        self.P[update_mask] = np.maximum((1.0 - gain) * prior_variance, 0.0)
 
-        # initialise sectors that now have enough samples
-        for j in np.flatnonzero(valid & ~self.initialized):
-            self._init_samples[j].append(float(z[j]))
-            if len(self._init_samples[j]) >= self.init_n0:
-                samples = np.asarray(self._init_samples[j][-self.init_n0:])
-                self.d[j] = float(np.median(samples))
-                self.P[j] = float(R[j] / self.init_n0)
-                self.initialized[j] = True
+        newly_initialized = np.zeros(self.J, dtype=bool)
+        for sector_index in np.flatnonzero(valid & ~self.initialized):
+            samples = self._init_samples[sector_index]
+            samples.append(float(z[sector_index]))
+            if len(samples) >= self.init_n0:
+                self.d[sector_index] = float(np.median(samples))
+                newly_initialized[sector_index] = True
+                samples.clear()
 
-        # standard scalar update on initialised sectors
-        use = valid & self.initialized
-        if np.any(use):
-            S = self.P[use] + R[use]
-            ok = S > 0
-            idx = np.flatnonzero(use)[ok]
-            r = z[idx] - self.d[idx]
-            S = S[ok]
-            K = self.P[idx] / S
-            self.d[idx] = self.d[idx] + K * r
-            self.P[idx] = (1.0 - K) * self.P[idx]
-            self.P[idx] = np.maximum(self.P[idx], 0.0)
-            # keep the innovation we actually used for logging/gating
-            innov.r[idx] = r
-            innov.S[idx] = S
-            innov.nis[idx] = (r * r) / S
+        self.initialized |= newly_initialized
+        if np.any(newly_initialized):
+            self.P[newly_initialized] = self._R()[newly_initialized] / self.init_n0
 
-        innov.updated = valid & self.initialized
+        innov.updated = update_mask | newly_initialized
         innov.initialized = self.initialized.copy()
         return innov
 

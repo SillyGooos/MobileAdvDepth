@@ -66,3 +66,17 @@ def select_conditions(names: list[str], backend: str = "proxy") -> list[Conditio
     """Filter the core matrix by condition name (for quick dev runs)."""
     wanted = set(names)
     return [c for c in core_conditions(backend) if c.name in wanted]
+
+
+def navigation_baselines() -> list[Condition]:
+    """Return proxy median and oracle comparisons for each depth condition.
+
+    The core no-defense conditions already use the plain Kalman baseline.
+    The oracle uses exact proxy ray ranges as a lidar reference.
+    """
+    return [
+        Condition(name=f"{attack if attack != 'none' else 'clean'}__{estimator}",
+                  attack=attack, range_estimator=estimator)
+        for attack in ("none", "scale", "offset")
+        for estimator in ("median", "oracle")
+    ]

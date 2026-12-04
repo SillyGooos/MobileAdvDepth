@@ -8,7 +8,9 @@ left/right oscillation of a symmetric potential field.
 The avoidance term consumes the **filtered** ranges (``d_hat``), so when a
 defense excludes a corrupted measurement the estimate is still propagated by
 odometry and the robot keeps a safe distance.  Raw ranges are used for the
-last-resort hard stop and for choosing an escape direction.
+last-resort hard stop and for choosing an escape direction. The robot turns in
+place until the immediate obstruction clears, then briefly keeps steering away
+as it resumes motion.
 """
 
 from __future__ import annotations
@@ -19,8 +21,9 @@ from common.configuration_loader import PlannerConfig
 from common.shared_data_contracts import Command, Pose
 
 
-def wrap_angle(a: float) -> float:
-    return float((a + np.pi) % (2.0 * np.pi) - np.pi)
+def wrap_angle(angle_rad: float) -> float:
+    """Return the equivalent angle in radians in the interval [-pi, pi)."""
+    return float((angle_rad + np.pi) % (2.0 * np.pi) - np.pi)
 
 
 class ReactivePlanner:
@@ -42,12 +45,15 @@ class ReactivePlanner:
         self._avoid_left = 0.0         # committed distance remaining (m)
         self._avoid_heading: float | None = None
         self._last_dir = 0             # remember the side across re-triggers
+        self._escape_direction = 0
 
     def reset(self) -> None:
+        """Clear committed avoidance and hard-stop steering between episodes."""
         self._avoid_dir = 0
         self._avoid_left = 0.0
         self._avoid_heading = None
         self._last_dir = 0
+        self._escape_direction = 0
 
     # ------------------------------------------------------------------ #
     def _clearance_at(self, heading: float, pose: Pose, ranges: np.ndarray,
@@ -58,14 +64,20 @@ class ReactivePlanner:
             return float(ranges[idx])
         return self.max_range
 
-    def _turn_toward_open(self, pose: Pose, ranges: np.ndarray,
-                          valid: np.ndarray, phi: np.ndarray) -> float:
-        if not np.any(valid):
-            return 0.0
-        j = int(np.argmax(np.where(valid, ranges, -np.inf)))
-        desired = pose.theta - float(phi[j])
-        return float(np.clip(self.cfg.k_w * wrap_angle(desired - pose.theta),
-                             -self.cfg.w_max, self.cfg.w_max))
+    def _choose_escape_direction(
+        self, ranges: np.ndarray, blocked: np.ndarray, bearings: np.ndarray,
+    ) -> int:
+        """Choose a turn away from the nearest blocked ray.
+
+        Bearings are positive to the robot's right. For a centered obstacle,
+        choose the side of the longest valid ray.
+        """
+        nearest_sector = int(np.argmin(np.where(blocked, ranges, np.inf)))
+        turn_bearing = bearings[nearest_sector]
+        if abs(turn_bearing) <= np.finfo(float).eps:
+            open_sector = int(np.argmax(np.where(np.isfinite(ranges), ranges, -np.inf)))
+            turn_bearing = -bearings[open_sector]
+        return 1 if turn_bearing >= 0 else -1
 
     # ------------------------------------------------------------------ #
     def step(self, pose: Pose, goal: tuple[float, float],
@@ -91,10 +103,23 @@ class ReactivePlanner:
         if policy_cmd is not None and policy_cmd.stop:
             return Command(v=0.0, w=0.0, stop=True, reason=policy_cmd.reason)
 
-        # last-resort hard stop: stop translating, keep rotating to escape
-        if raw is not None and np.any(raw_valid & (raw < self.cfg.d_hard_stop)):
-            w = self._turn_toward_open(pose, raw, raw_valid, phi)
-            return Command(v=0.0, w=w, stop=False, reason="hard_stop")
+        # Stay stopped while any valid raw range violates the safety limit.
+        if raw is not None:
+            blocked = raw_valid & (raw < self.cfg.d_hard_stop)
+            if np.any(blocked):
+                if self._escape_direction == 0:
+                    self._escape_direction = self._choose_escape_direction(raw, blocked, phi)
+                return Command(
+                    v=0.0, w=self._escape_direction * self.cfg.w_max, reason="hard_stop",
+                )
+        if self._escape_direction:
+            # Keep turning gently away as motion resumes so the old
+            # avoidance heading cannot immediately lead back into the obstacle.
+            self._avoid_dir = self._escape_direction
+            self._last_dir = self._escape_direction
+            self._avoid_heading = pose.theta + self._escape_direction * self.avoid_angle / 2
+            self._avoid_left = self.robot_radius
+            self._escape_direction = 0
 
         dx = float(goal[0]) - pose.x
         dy = float(goal[1]) - pose.y
@@ -103,7 +128,6 @@ class ReactivePlanner:
             return Command(v=0.0, w=0.0, stop=True, reason="goal")
 
         goal_bearing = float(np.arctan2(dy, dx))
-        goal_rel = wrap_angle(goal_bearing - pose.theta)
         goal_clear = self._clearance_at(goal_bearing, pose, ranges, valid, phi)
 
         fwd = valid & (np.abs(phi) <= max(2.0 * width, 0.15))

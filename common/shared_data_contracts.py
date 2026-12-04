@@ -10,7 +10,7 @@ converted with ``r = z / cos(phi)``).  ``NaN`` means *invalid*, never ``0``.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -159,6 +159,7 @@ class Condition:
     defenses: tuple[str, ...] = ()
     backend: str = "proxy"
     params: dict[str, Any] = field(default_factory=dict)
+    range_estimator: Literal["kalman", "median", "oracle"] = "kalman"
 
     @property
     def defense(self) -> str:
