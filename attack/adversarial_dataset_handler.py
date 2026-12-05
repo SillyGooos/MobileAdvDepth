@@ -9,10 +9,11 @@ Handles:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import List, Tuple
+from typing import List
 
+import numpy as np
 import torch
-from torchvision import transforms
+from PIL import Image
 
 
 class AttackDataset:
@@ -24,7 +25,8 @@ class AttackDataset:
 
     def load_frame(self, frame_path: Path) -> torch.Tensor:
         """Load a single RGB frame as a torch tensor (3, H, W)."""
-        img = np.array(Image.open(frame_path)).astype(np.float32) / 255.0
+        with Image.open(frame_path) as image:
+            img = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
         return torch.from_numpy(img).permute(2, 0, 1)
 
     def load_poster(self, poster_path: Path) -> torch.Tensor:

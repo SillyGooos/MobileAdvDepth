@@ -58,4 +58,18 @@ python scripts/08_analyze_results.py --in "$run_dir/proxy.jsonl" --figures --pai
 
 ## Rendered experiments
 
-The Gazebo corridor and mobile robot pass SDFormat validation. The recorder and replay tools share the synchronized RGB, reference depth, and odometry archive format. Offline replay and distance-dependent depth calibration are tested with synthetic data. Live ROS 2 capture, closed-loop Gazebo navigation, and Stage 1 and Stage 2 poster validation remain outstanding. This environment blocks Gazebo transport and has neither the metric-depth weights nor a rendered capture dataset.
+The Gazebo corridor and mobile robot pass SDFormat validation. A live headless ROS 2 run captured 30 synchronized RGB, reference depth, and odometry frames. Offline replay produced one navigation decision per recorded frame. The capture used a 60-second wall-clock timeout. A separate reference-depth closed-loop trial reached the far goal after 77 commands,
+finishing at world position (11.38, 1.87) m. The nearest lidar return was 0.315 m.
+A forced-overlap scene verified termination on chassis contact. A synchronized
+50-frame moving capture produced identical decision traces on two replays.
+
+A synthetic depth model verified that the Stage 1 optimizer updates the poster
+and reduces the masked loss. A two-color test poster appeared in the correct
+left-to-right order on the Gazebo panel. Visual review confirmed the upright
+corridor view, front-facing blue panel, and test texture contained within the panel. The downloaded Depth Anything V2 Hypersim Small checkpoint ran on one Gazebo
+frame with 267,480 valid depth pixels. Bias was +0.903 m, MAE was 0.907 m,
+and RMSE was 1.028 m. This one-frame run verifies model loading and inference.
+A two-step run with the real model also wrote a poster, with masked loss rising
+from 0.216 m to 2.229 m after the first update. The optimizer settings still
+need validation. Multi-episode calibration, Stage 2 fine-tuning, and paired
+rendered evaluation remain open.

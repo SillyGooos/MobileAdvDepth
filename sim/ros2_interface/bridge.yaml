@@ -41,3 +41,13 @@
   ros_type_name: rosgraph_msgs/msg/Clock
   gz_type_name: gz.msgs.Clock
   direction: GZ_TO_ROS
+- ros_topic_name: /evaluation/ground_truth
+  gz_topic_name: /model/mobile_adv_depth_robot/pose
+  ros_type_name: tf2_msgs/msg/TFMessage
+  gz_type_name: gz.msgs.Pose_V
+  direction: GZ_TO_ROS
+- ros_topic_name: /evaluation/chassis_contacts
+  gz_topic_name: /world/mobile_adv_depth_corridor/model/mobile_adv_depth_robot/link/base_link/sensor/chassis_contact/contact
+  ros_type_name: ros_gz_interfaces/msg/Contacts
+  gz_type_name: gz.msgs.Contacts
+  direction: GZ_TO_ROS

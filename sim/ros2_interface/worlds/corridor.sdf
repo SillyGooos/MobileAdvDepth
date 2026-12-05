@@ -9,6 +9,7 @@
     <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
       <render_engine>ogre2</render_engine>
     </plugin>
+    <plugin filename="gz-sim-contact-system" name="gz::sim::systems::Contact"/>
     <light name="ceiling_light" type="directional">
       <pose>3 2 2.8 0 0 0</pose>
       <direction>0.2 0.1 -1</direction>
@@ -131,6 +132,12 @@
     </model>
     <model name="mobile_adv_depth_robot">
       <pose>0.9 2 0 0 0 0</pose>
+      <plugin filename="gz-sim-pose-publisher-system" name="gz::sim::systems::PosePublisher">
+        <publish_model_pose>true</publish_model_pose>
+        <publish_link_pose>false</publish_link_pose>
+        <use_pose_vector_msg>true</use_pose_vector_msg>
+        <update_frequency>10</update_frequency>
+      </plugin>
       <link name="base_link">
         <pose>0 0 0.145 0 0 0</pose>
         <inertial>
@@ -140,6 +147,9 @@
         <collision name="chassis">
           <geometry><box><size>0.30 0.22 0.12</size></box></geometry>
         </collision>
+        <sensor name="chassis_contact" type="contact">
+          <contact><collision>chassis</collision></contact>
+        </sensor>
         <visual name="chassis_visual">
           <geometry><box><size>0.30 0.22 0.12</size></box></geometry>
         </visual>

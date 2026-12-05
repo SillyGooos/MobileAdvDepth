@@ -13,6 +13,7 @@ logs/
 data/raw/**
 data/processed/**
 data/posters/**
+/pretrained/*.pth
 *.nc
 *.bag
 *.mcap

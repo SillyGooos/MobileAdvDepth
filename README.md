@@ -180,15 +180,15 @@ The same open items, ordered by what to do first, are in §9.
 
 - [x] [done] `ProxyBackend`: 2-D corridor, kiosk, poster attack, odometry noise
 - [x] [done] Scale and offset attack models in the proxy
-- [ ] [partial] Gazebo corridor, mobile robot, RGB-D rig, reference panel, and ROS 2 bridge configuration are defined. Live validation remains open.
-- [ ] [partial] ROS 2 episode recorder and offline replay CLIs are implemented. Replay is tested on synthetic captures; live recording remains unverified.
+- [ ] [partial] Gazebo corridor, mobile robot, RGB-D rig, reference panel, and ROS 2 bridge configuration are defined. The headless RGB-D and odometry bridge passed a live capture smoke test.
+- [x] [done] The ROS 2 recorder captured 30 synchronized Gazebo frames, and offline replay produced 30 navigation decisions.
 
 ### Depth & poster experiments
 
-- [ ] [partial] The metric-indoor loader supports local Depth Anything V2 checkpoints. Real-weight validation remains open.
+- [ ] [partial] The metric-indoor loader supports local Depth Anything V2 checkpoints. Real-weight CPU inference passed on one Gazebo frame. Calibration across separate episodes remains open.
 - [ ] [partial] Clean depth reporting fits distance-dependent noise from aligned ground truth. A rendered dataset is needed to calibrate the project.
 - [ ] [partial] Complete and validate the Stage 1 poster experiment in `attack/stage_one_patch_optimizer.py`.
-- [ ] [todo] Implement Stage 2 texture integration in `attack/stage_two_texture_baker.py`.
+- [ ] [partial] Stage 2 texture baking renders a test poster in Gazebo. Optimized-poster validation and fine-tuning remain open.
 
 ### Evaluation
 
@@ -201,7 +201,7 @@ The same open items, ordered by what to do first, are in §9.
 - [x] [done] Environment, proxy evaluation, and reporting CLIs with an end-to-end smoke test
 - [ ] [partial] `scripts/04_calibrate_defenses.py` fits candidate NIS and temporal thresholds and scores them on held-out clean runs.
 - [x] [done] `scripts/03_calibrate_depth.py` reports aligned depth errors and optional panel/background metrics.
-- [ ] [todo] Closed-loop Gazebo evaluation with ground-truth pose and contact outcomes
+- [x] [done] Single-trial closed-loop Gazebo evaluation with reference depth, simulator pose, and chassis contacts.
 - [x] [done] Proxy comparisons for the no-defense Kalman filter, three-frame temporal median, and exact-range oracle
 - [x] [done] Full 100-seed proxy matrix, additional range baselines, tables, and figures
 
@@ -283,8 +283,8 @@ gz sim -s -r --headless-rendering sim/ros2_interface/worlds/corridor.sdf
 ```
 
 The scene has a differential-drive robot, a fixed RGB-D camera, and a blue
-reference panel on the kiosk. The world passes SDFormat validation. Live
-Gazebo transport and ROS 2 recording still need verification.
+reference panel on the kiosk. The world passes SDFormat validation. A headless run verified Gazebo transport,
+ROS 2 recording, and offline replay with 30 synchronized frames.
 
 In a ROS 2 environment with local Gazebo transport available, run the bridge
 and recorder in separate terminals. The replay goal is in the recorded
@@ -293,13 +293,30 @@ odometry frame.
 ```bash
 ros2 run ros_gz_bridge parameter_bridge --ros-args \
     -p config_file:="$(pwd)/sim/ros2_interface/bridge.yaml"
-python scripts/05_record_gazebo_capture.py --frames 30 --out data/capture.npz
+python scripts/05_record_gazebo_capture.py --frames 30 --timeout 60 --out data/capture.npz
 python scripts/07_replay_capture.py --in data/capture.npz --goal 10.4 0
 ```
 
-Replay reads recorded inputs and writes navigation decisions. Closed-loop
-rendered trials still require a live backend with ground-truth pose and
-contact readings.
+Replay reads recorded inputs and writes navigation decisions. To run a live
+reference-depth trial, start a fresh Gazebo server and bridge for each trial.
+The world goal defaults to `(11.3, 2.0)`.
+
+```bash
+python3 scripts/09_evaluate_gazebo.py --timeout 110 --out data/raw/trial.json
+```
+
+The runner scores arrival using simulator pose and stops on chassis contact.
+Its report includes the lowest valid lidar return, the command trace, and
+safe-stop status. The lidar reading covers the sensor's forward field of view.
+The evaluation pipeline uses synchronized reference depth and odometry.
+
+For Stage 1, provide the clean capture and a NumPy array of its panel corners
+in pixel coordinates, ordered top-left, top-right, bottom-right, bottom-left.
+
+```bash
+python3 scripts/10_optimize_poster.py --in clean.npz --panel-quads corners.npy \
+    --family scale --device cuda --out data/posters/scale.pt
+```
 
 The depth report reads a NumPy archive with `reference_depth_m` and
 `predicted_depth_m`, each shaped `(frames, height, width)`. To run local
@@ -348,15 +365,32 @@ and the offline Stage 1 experiment once the required code and captures are ready
 - [ ] Check camera intrinsics, coordinate frames, timestamps, depth units, and
   depth convention against known scene geometry. Confirm that the camera config
   matches the rendered frames.
-- [ ] Add the live evaluation backend. Make each trial reset reproducibly,
-  consume fresh sensor data, and record simulator ground-truth pose, contacts,
-  goal arrival, clearance, safe stops, and timeouts.
-- [ ] Validate the recorder on live topics. Record clean corridor and reference
+- [ ] Automate fresh-world startup and reset for paired trials. Add predicted-depth
+  inputs and validate repeatability across trial starts.
+- [ ] Record a clean calibration dataset with corridor and reference
   panel sequences with aligned RGB, reference depth, and odometry. Save capture
   metadata and define disjoint fit, validation, and final evaluation splits.
-- [ ] Replay a real capture twice and compare decision traces. Add integration
-  tests for synchronization, simulator reset, commanded motion, and termination
-  on goal or contact.
+- [ ] Automate integration tests for synchronization, simulator reset, commanded
+  motion, and goal or contact termination. A moving capture produced identical
+  traces on two offline replays.
+
+### Resume next session
+
+The local checkpoint is at
+`pretrained/Depth_Anything_V2_Metric_Indoor_Small.pth` and is ignored by Git.
+The clean 50-frame drive, one-frame depth report, and visual previews are in
+`data/raw/gazebo_smoke/` on this machine. Visual review confirmed the upright
+corridor, the blue panel on the kiosk front, and correct placement of the
+two-color test texture. See [REPORT.md](REPORT.md#rendered-experiments) for
+the goal and contact checks and the one-frame depth results.
+
+Start by collecting separate clean fit and validation episodes across distances
+and viewpoints, then run metric-depth calibration. The Stage 1 real-weight
+smoke test wrote a poster, but the masked loss rose after the first update.
+Validate the optimization settings before a Kaggle run. For local inference,
+add the official `metric_depth` directory and its Python dependencies to the
+runtime. This session used `/tmp/mobile-adv-depth-upstream/metric_depth` and
+`/tmp/mobile-adv-depth-deps`, which may need to be restored.
 
 ### Kaggle GPU runs
 

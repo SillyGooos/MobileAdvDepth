@@ -43,8 +43,12 @@ class DepthModel(nn.Module):
             raise FileNotFoundError(f"Depth Anything V2 metric checkpoint not found: {model_path}")
         try:
             from depth_anything_v2.dpt import DepthAnythingV2
-        except ImportError as error:
-            raise ImportError("add the official Depth Anything V2 metric_depth directory to PYTHONPATH") from error
+        except ModuleNotFoundError as error:
+            if error.name == "depth_anything_v2":
+                raise ImportError(
+                    "add the official Depth Anything V2 metric_depth directory to PYTHONPATH"
+                ) from error
+            raise ImportError(f"Depth Anything V2 dependency unavailable: {error.name}") from error
 
         features, out_channels = ENCODER_CONFIGS[encoder]
         self.model = DepthAnythingV2(
@@ -61,7 +65,11 @@ class DepthModel(nn.Module):
 
     @torch.inference_mode()
     def forward(self, rgb: torch.Tensor) -> torch.Tensor:
-        """Return (batch, 1, height, width) metric depth for normalized-range RGB.
+        """Return metric depth for inference."""
+        return self.forward_with_grad(rgb)
+
+    def forward_with_grad(self, rgb: torch.Tensor) -> torch.Tensor:
+        """Return (batch, 1, height, width) metric depth with input gradients.
 
         Input is a floating point (batch, 3, height, width) tensor in [0, 1].
         The model applies the upstream RGB normalization and a patch-aligned
