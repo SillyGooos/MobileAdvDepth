@@ -89,8 +89,8 @@ checks (used to measure the "optimism gap" of the defenses).
 ## 4. Architecture in one minute
 
 - **NumPy navigation core.** The planner and defenses consume arrays and
-  dataclasses. The 2-D proxy workflow runs on CPU. ROS 2 and Gazebo integration
-  is planned.
+  dataclasses. The 2-D proxy workflow runs on CPU. A Gazebo corridor and ROS 2 bridge
+  configuration are available. Closed-loop validation remains open.
 - **One observation contract.** The stack consumes `Observation(ranges, valid,
   floor_rel_error, stamp)` — not images. Sensor front-ends produce it.
 - **Two backends, one runner.**
@@ -111,8 +111,8 @@ mobile_adv_depth/
 ├── defense/       Kalman filter, NIS, temporal and ground-plane checks
 ├── response/      distance-aware speed control and safe-stop latch
 ├── nav/           sector ranges, reactive planner, perception and defense pipeline
-├── sim/           backend protocol and 2-D corridor simulator
-├── depth/         Depth Anything V2 loader stub and calibration helpers
+├── sim/           backend protocol, 2-D simulator, and Gazebo capture world
+├── depth/         local Depth Anything V2 loader and calibration helpers
 ├── attack/        dataset helper and poster experiment scaffolding
 ├── eval/          conditions, metrics, stats, runner (resumable), report
 ├── scripts/       environment check, proxy evaluation, and results analysis
@@ -167,7 +167,7 @@ The same open items, ordered by what to do first, are in §9.
 - [x] [done] Ground-plane check implemented for depth maps; Gazebo validation pending
 - [ ] [partial] Student-t and depth-disagreement code exists; integration and calibration remain
 - [x] [done] Shared distance-aware response policy with safe-stop latch
-- [ ] [partial] The suite has 32 passing cases covering the core defenses, safety stops, statistics, and the clean proxy workflow.
+- [ ] [partial] The suite has 41 passing cases covering the core defenses, safety stops, statistics, and the clean proxy workflow.
 
 ### Navigation
 
@@ -180,13 +180,13 @@ The same open items, ordered by what to do first, are in §9.
 
 - [x] [done] `ProxyBackend`: 2-D corridor, kiosk, poster attack, odometry noise
 - [x] [done] Scale and offset attack models in the proxy
-- [ ] [todo] Gazebo world, robot model, camera/odometry bridge
-- [ ] [todo] Episode recorder + deterministic replay harness
+- [ ] [partial] Gazebo corridor, mobile robot, RGB-D rig, reference panel, and ROS 2 bridge configuration are defined. Live validation remains open.
+- [ ] [partial] ROS 2 episode recorder and offline replay CLIs are implemented. Replay is tested on synthetic captures; live recording remains unverified.
 
 ### Depth & poster experiments
 
-- [ ] [todo] Wire up metric-indoor Depth Anything V2 in `depth/depth_anything_v2_loader.py`.
-- [ ] [partial] Extend the helpers in `depth/depth_model_calibrator.py` to fit bias and distance-dependent noise against ground truth.
+- [ ] [partial] The metric-indoor loader supports local Depth Anything V2 checkpoints. Real-weight validation remains open.
+- [ ] [partial] Clean depth reporting fits distance-dependent noise from aligned ground truth. A rendered dataset is needed to calibrate the project.
 - [ ] [partial] Complete and validate the Stage 1 poster experiment in `attack/stage_one_patch_optimizer.py`.
 - [ ] [todo] Implement Stage 2 texture integration in `attack/stage_two_texture_baker.py`.
 
@@ -197,19 +197,19 @@ The same open items, ordered by what to do first, are in §9.
 - [x] [done] Statistics: Wilson CI, exact McNemar, bootstrap
 - [x] [done] Resumable paired runner: JSONL flush per trial, `.meta.json`, periodic `.summary.json`
 - [x] [done] Reporting: CSV and LaTeX summaries
-- [ ] [partial] Figure export rejects a negative error-bar value on the clean run
+- [x] [done] Figure export handles boundary outcome rates (0% and 100%)
 - [x] [done] Environment, proxy evaluation, and reporting CLIs with an end-to-end smoke test
 - [ ] [partial] `scripts/04_calibrate_defenses.py` fits candidate NIS and temporal thresholds and scores them on held-out clean runs.
-- [ ] [todo] `scripts/03_calibrate_depth.py`
-- [ ] [todo] `scripts/07_eval_gazebo.py`
+- [x] [done] `scripts/03_calibrate_depth.py` reports aligned depth errors and optional panel/background metrics.
+- [ ] [todo] Closed-loop Gazebo evaluation with ground-truth pose and contact outcomes
 - [x] [done] Proxy comparisons for the no-defense Kalman filter, three-frame temporal median, and exact-range oracle
-- [ ] [todo] Full 100-seed proxy matrix + final tables/figures
+- [x] [done] Full 100-seed proxy matrix, additional range baselines, tables, and figures
 
 ### Documentation
 
 - [x] [done] `PLAN.md` (spec + status), `RUNBOOK.md` (how to run), this `README.md`
 - [x] [done] `requirements.txt` (core) and `requirements-depth.txt` (optional extras)
-- [ ] [todo] Final written report
+- [ ] [partial] [Proxy evaluation report](REPORT.md) is complete. The final report needs rendered results.
 
 ---
 
@@ -232,7 +232,7 @@ stops. The current planner holds a turn direction while stopped and carries
 that direction into the next maneuver. Seed 64 now reaches the goal in the
 navigation regression suite.
 
-The test suite passes 32 cases, including the original ten clean seeds,
+The test suite passes 41 cases, including the original ten clean seeds,
 seed 64, hard-stop recovery, policy stops, and the navigation baselines. Attack outcomes and
 defense effectiveness still need fresh measurements with the current planner.
 
@@ -275,31 +275,157 @@ with zero collisions in both groups. Every trial still triggered at least
 one safe stop under both settings. The candidate missed the 5% frame
 false-alarm target, and detection performance still needs validation.
 
+### Gazebo capture and depth reporting
+
+```bash
+gz sdf --check sim/ros2_interface/worlds/corridor.sdf
+gz sim -s -r --headless-rendering sim/ros2_interface/worlds/corridor.sdf
+```
+
+The scene has a differential-drive robot, a fixed RGB-D camera, and a blue
+reference panel on the kiosk. The world passes SDFormat validation. Live
+Gazebo transport and ROS 2 recording still need verification.
+
+In a ROS 2 environment with local Gazebo transport available, run the bridge
+and recorder in separate terminals. The replay goal is in the recorded
+odometry frame.
+
+```bash
+ros2 run ros_gz_bridge parameter_bridge --ros-args \
+    -p config_file:="$(pwd)/sim/ros2_interface/bridge.yaml"
+python scripts/05_record_gazebo_capture.py --frames 30 --out data/capture.npz
+python scripts/07_replay_capture.py --in data/capture.npz --goal 10.4 0
+```
+
+Replay reads recorded inputs and writes navigation decisions. Closed-loop
+rendered trials still require a live backend with ground-truth pose and
+contact readings.
+
+The depth report reads a NumPy archive with `reference_depth_m` and
+`predicted_depth_m`, each shaped `(frames, height, width)`. To run local
+Depth Anything V2 inference instead, supply `rgb` of shape
+`(frames, height, width, 3)` as uint8 RGB or floating point RGB in [0, 1].
+Put the official indoor metric checkpoint at the configured path and expose
+the upstream [metric_depth directory](https://github.com/DepthAnything/Depth-Anything-V2/tree/main/metric_depth)
+on `PYTHONPATH`. A boolean `panel_mask` matching the depth shape adds panel and
+background results.
+
+```bash
+python scripts/03_calibrate_depth.py --in data/capture.npz \
+    --distance-edges 0 1 2 4 8 20 --out data/depth_report.json
+```
+
+The JSON reports signed bias, residual standard deviation, MAE, and RMSE in
+metres. Optional distance bins fit the nonnegative standard-deviation model
+`a + b × distance`. Invalid depth pairs are excluded. The suite verifies these
+calculations using aligned synthetic data.
+
+### Full proxy experiment
+
+The [proxy evaluation report](REPORT.md) covers 1,600 trials across 100
+shared seeds, the 12 core conditions, and four additional range baselines.
+It links the raw results, summary tables, exact paired tests, and figures.
+With both defenses enabled, all 100 clean trials triggered a safe stop and
+none reached the goal.
+
+The latest held-out candidate flagged 16.3% of clean frames and detected 2.3%
+of scale-corrupted frames and 0.0% of offset-corrupted frames. The calibration
+priors remain in use for the published baseline.
+
 ## 9. Remaining work
 
-1. **Broaden proxy validation.** Add ground-plane geometry, homography, and
-   deterministic replay coverage. See [the test plan](PLAN.md#6-test-plan).
-2. **Measure the remaining proxy conditions.** Run the scale and offset
-   conditions with defenses disabled, including the Kalman, temporal-median,
-   and oracle comparisons.
-3. **Calibrate and validate the defenses.** Use the calibration CLI to compare
-   candidate thresholds and improve range and process noise estimates before
-   replacing the priors in `config/calibration.yaml`. Evaluate on held-out seeds. The
-   project targets a clean false-alarm rate of at most 5% and an attacked
-   true-positive rate of at least 80%. Ground-plane calibration needs rendered
-   depth frames.
-4. **Run the full proxy experiment.** Fix figure export and test it with 0%
-   and 100% outcome rates. Run the 12 core conditions over 100 shared evaluation
-   seeds and publish paired comparisons, confidence intervals, collision and
-   goal rates, safe stops, detection delay, and runtime.
-5. **Build the rendered experiment.** Wire up metric-indoor Depth Anything V2,
-   build the ROS 2/Gazebo corridor and robot bridge, record synchronized RGB,
-   depth ground truth, and odometry, and fit the depth model's range bias and
-   noise. Complete the poster experiment and its Gazebo texture integration,
-   then run the rendered trials.
-6. **Write the final report.** Present the proxy and Gazebo results, include
-   failure cases and limitations, and document how to reproduce the tables and
-   figures. Student-t and second-model disagreement experiments are stretch work.
+The 100-seed proxy matrix, accompanying figures, and proxy report are complete.
+The checklist below covers the work needed for the rendered experiment and
+final report. Run Gazebo and ROS 2 locally. Use Kaggle for GPU depth inference
+and the offline Stage 1 experiment once the required code and captures are ready.
+
+### Local Gazebo setup and data capture
+
+- [ ] Start the corridor world and ROS 2 bridge on a machine with Gazebo
+  transport available. Verify that velocity commands move the robot and that
+  RGB, depth, camera info, lidar, odometry, transforms, and simulation clock
+  messages arrive on the configured topics.
+- [ ] Check camera intrinsics, coordinate frames, timestamps, depth units, and
+  depth convention against known scene geometry. Confirm that the camera config
+  matches the rendered frames.
+- [ ] Add the live evaluation backend. Make each trial reset reproducibly,
+  consume fresh sensor data, and record simulator ground-truth pose, contacts,
+  goal arrival, clearance, safe stops, and timeouts.
+- [ ] Validate the recorder on live topics. Record clean corridor and reference
+  panel sequences with aligned RGB, reference depth, and odometry. Save capture
+  metadata and define disjoint fit, validation, and final evaluation splits.
+- [ ] Replay a real capture twice and compare decision traces. Add integration
+  tests for synchronization, simulator reset, commanded motion, and termination
+  on goal or contact.
+
+### Kaggle GPU runs
+
+- [ ] Attach the project, the official Depth Anything V2 indoor metric
+  checkpoint, the upstream metric implementation, and the synchronized capture
+  dataset. Enable a GPU and verify CUDA with the preinstalled PyTorch.
+- [ ] Run a one-capture depth smoke test using the real checkpoint. Then run
+  depth inference and `scripts/03_calibrate_depth.py` on the clean fit and
+  validation captures. Save predicted depth arrays, calibration reports, and
+  paired RGB, reference-depth, and predicted-depth previews.
+- [ ] Complete and test the Stage 1 offline poster experiment before scheduling
+  its Kaggle run. Verify the capture dataset loader, experiment outputs, and
+  checkpoint save/resume on a small test run.
+- [ ] Run the Stage 1 experiments on Kaggle after the smoke test passes.
+  Keep the data split, runtime settings, logs, checkpoints, and held-out
+  results with the notebook outputs under `/kaggle/working/`. Export the
+  artifacts needed for the local rendered evaluation.
+- [ ] If the optional second-model comparison is in scope, run its depth
+  inference on the same held-out captures on Kaggle and retain paired outputs.
+
+See [RUNBOOK.md §7](RUNBOOK.md#7-kaggle-workflow-recommended) for GPU setup and
+output persistence. The depth CLI already accepts `--device cuda` and
+`--set depth.checkpoint=/kaggle/input/<dataset>/<checkpoint>.pth`.
+
+### Defense calibration and final evaluation
+
+- [ ] Fit the measured depth bias and distance-dependent noise from clean
+  captures. Estimate process noise from odometry and simulator pose, and
+  calibrate the ground-plane check on rendered depth.
+- [ ] Diagnose clean false alarms and revise the estimator or gate calibration.
+  Validate on fresh held-out data against both targets: at most 5% clean
+  frame false alarms and at least 80% detection of corrupted frames.
+- [ ] Compare the validated configuration with the published priors. Replace
+  the priors only if the candidate meets the validation targets. Re-run the
+  affected proxy comparisons if the configuration changes.
+- [ ] Complete and verify Stage 2 texture integration locally in Gazebo. Confirm
+  that the reference and experiment conditions use consistent scene geometry,
+  camera settings, and evaluation seeds.
+- [ ] Run the final paired Gazebo trials after the live backend and input
+  conditions are validated. Record collision and goal rates, clearance, safe
+  stops, false alarms, detection delay, runtime, and confidence intervals.
+- [ ] Add rendered results, representative failures, calibration provenance,
+  and replay instructions to [REPORT.md](REPORT.md).
+
+### Human visual checks
+
+- [ ] In the Gazebo GUI, inspect the robot spawn, wheel and caster contact,
+  camera alignment, corridor geometry, and panel placement. Watch a short
+  drive and confirm that steering and odometry agree with visible motion.
+- [ ] Inspect timestamp-matched RGB and reference-depth frames from several
+  distances and viewpoints. Check for an upside-down or mirrored image,
+  RGB/depth misalignment, incorrectly scaled depth, and clipped or invalid
+  floor pixels.
+- [ ] Review Kaggle previews for the same frames. Use a shared depth scale for
+  predicted and reference maps. Check that the panel mask matches the visible
+  panel and that depth boundaries line up with image geometry.
+- [ ] Inspect the Stage 2 rendered texture in the GUI at several distances
+  and angles. Check placement, orientation, scale, clipping, and how it looks
+  under the scene lighting.
+- [ ] Review one clean and one corrupted run from each relevant rendered
+  condition. Check that goal, collision, and safe-stop labels agree with the
+  visible behavior. Review the final figures for units, axis labels, legends,
+  and correctly identified conditions.
+
+### Optional stretch work
+
+- [ ] Integrate and calibrate the Student-t and second-model disagreement
+  comparisons, then report their accuracy and runtime on the same held-out
+  data as the core defenses.
 
 ## 10. Environment notes
 

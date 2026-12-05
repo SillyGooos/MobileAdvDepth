@@ -172,5 +172,33 @@ def paired_table(records: list[dict],
     out = []
     for a, b, metric in pairs:
         res = paired_differences(records, a, b, metric=metric)
-        out.append({"a": a, "b": b, "metric": metric, **res})
+        out.append({"baseline": a, "comparison": b, "metric": metric, **res})
     return out
+
+
+def write_proxy_paired_comparisons(records: list[dict], path: str | Path) -> Path:
+    """Write exact paired tests against the no-defense baseline in each family."""
+    condition_names = {record["condition"] for record in records}
+    pairs = []
+    for family in ("clean", "scale", "offset"):
+        baseline = family if family == "clean" else f"{family}__none"
+        if baseline not in condition_names:
+            continue
+        for comparison in sorted(condition_names):
+            if comparison == baseline or not comparison.startswith(f"{family}__"):
+                continue
+            for metric in ("goal", "collision", "safe_stop"):
+                pairs.append((baseline, comparison, metric))
+
+    output_path = Path(path)
+    ensure_dir(output_path.parent)
+    with output_path.open("w", newline="", encoding="utf-8") as output:
+        writer = csv.DictWriter(output, fieldnames=[
+            "baseline", "comparison", "metric", "n", "baseline_only", "comparison_only", "p_value",
+        ])
+        writer.writeheader()
+        for row in paired_table(records, pairs):
+            row["baseline_only"] = row.pop("b")
+            row["comparison_only"] = row.pop("c")
+            writer.writerow(row)
+    return output_path

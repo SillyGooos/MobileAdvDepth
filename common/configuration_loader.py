@@ -299,9 +299,20 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
-def _apply_overrides(data: dict[str, Any], overrides: dict[str, Any] | None) -> None:
+CONFIG_SECTIONS = {"robot", "depth", "depth_model", "attack", "eval", "calibration"}
+
+
+def _apply_overrides(
+    data: dict[str, Any], overrides: dict[str, Any] | None, section: str,
+) -> None:
+    """Apply overrides for one config file, preserving unqualified paths."""
     for dotted, value in (overrides or {}).items():
         keys = dotted.split(".")
+        if len(keys) > 1 and keys[0] in CONFIG_SECTIONS:
+            target_section = "depth" if keys[0] == "depth_model" else keys[0]
+            if target_section != section:
+                continue
+            keys = keys[1:]
         node = data
         for key in keys[:-1]:
             node = node.setdefault(key, {})
@@ -339,8 +350,10 @@ def load_config(
     attack_d = _read_yaml(cfg_dir / "attack.yaml")
     eval_d = _read_yaml(cfg_dir / "eval.yaml")
 
-    for d in (robot_d, depth_d, attack_d, eval_d):
-        _apply_overrides(d, overrides)
+    for section, data in (
+        ("robot", robot_d), ("depth", depth_d), ("attack", attack_d), ("eval", eval_d),
+    ):
+        _apply_overrides(data, overrides, section)
 
     robot = _build(RobotConfig, robot_d)
     depth = _build(DepthConfig, depth_d)
@@ -362,7 +375,7 @@ def load_config(
     cal_path = cfg_dir / "calibration.yaml"
     if cal_path.exists():
         cal_d = _read_yaml(cal_path)
-        _apply_overrides(cal_d, overrides)
+        _apply_overrides(cal_d, overrides, "calibration")
         calibration = _build(Calibration, cal_d)
     elif require_calibration:
         raise ConfigError(CALIBRATION_HINT)
