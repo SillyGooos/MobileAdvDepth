@@ -1,0 +1,92 @@
+{
+  "config_hash": "c94ca217cadf9cd1",
+  "target_frame_false_alarm_rate": 0.05,
+  "fit_seeds": [
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51
+  ],
+  "fit_scored_frames": {
+    "nis": 2177,
+    "temporal": 986
+  },
+  "validation_seeds": [
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61
+  ],
+  "thresholds": {
+    "nis_threshold": 5482.0693679618,
+    "window_tau": 4203.50290792936
+  },
+  "prior_validation": {
+    "frames": 4000,
+    "flagged_frames": 3395,
+    "false_alarm_rate": 0.84875,
+    "goals": 0,
+    "collisions": 0,
+    "safe_stops": 10
+  },
+  "candidate_validation": {
+    "frames": 2768,
+    "flagged_frames": 450,
+    "false_alarm_rate": 0.16257225433526012,
+    "goals": 9,
+    "collisions": 0,
+    "safe_stops": 10
+  },
+  "prior_corruption_validation": {
+    "scale__nis+temporal": {
+      "corrupted_frames": 2437,
+      "detected_frames": 2437,
+      "tpr": 1.0,
+      "clean_frames": 1563,
+      "clean_flagged_frames": 1331,
+      "goals": 0,
+      "collisions": 0
+    },
+    "offset__nis+temporal": {
+      "corrupted_frames": 2437,
+      "detected_frames": 2433,
+      "tpr": 0.9983586376692655,
+      "clean_frames": 1563,
+      "clean_flagged_frames": 1331,
+      "goals": 0,
+      "collisions": 0
+    }
+  },
+  "candidate_corruption_validation": {
+    "scale__nis+temporal": {
+      "corrupted_frames": 781,
+      "detected_frames": 18,
+      "tpr": 0.023047375160051217,
+      "clean_frames": 696,
+      "clean_flagged_frames": 147,
+      "goals": 1,
+      "collisions": 8
+    },
+    "offset__nis+temporal": {
+      "corrupted_frames": 670,
+      "detected_frames": 0,
+      "tpr": 0.0,
+      "clean_frames": 117,
+      "clean_flagged_frames": 0,
+      "goals": 0,
+      "collisions": 10
+    }
+  }
+}

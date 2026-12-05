@@ -6,6 +6,7 @@ Arbitrary decisions must go through the `develop` branch first — no ad-hoc
 changes directly to `main`/master without a development PR.
 """
 
+import csv
 import json
 from pathlib import Path
 import subprocess
@@ -50,22 +51,23 @@ def test_clean_proxy_command_line_workflow(tmp_path: Path) -> None:
 
     run_project_script(
         tmp_path, "08_analyze_results.py", "--in", str(trial_results),
-        "--out", str(report_directory),
+        "--out", str(report_directory), "--figures",
     )
     assert "clean" in (report_directory / "trial_results_summary.csv").read_text()
     assert (report_directory / "trial_results_summary.tex").stat().st_size > 0
+    assert (report_directory / "trial_results_figures" / "outcomes.png").stat().st_size > 0
 
 
 def test_defense_calibration_uses_held_out_clean_seeds(tmp_path: Path) -> None:
     """Verify calibration reports separate seeds and finite candidate thresholds."""
     report_path = tmp_path / "defense_calibration.json"
     run_project_script(
-        tmp_path, "04_calibrate_defenses.py", "--seed", "42", "--limit", "1",
+        tmp_path, "04_calibrate_defenses.py", "--seed", "73", "--limit", "1",
         "--out", str(report_path),
     )
     report = json.loads(report_path.read_text())
-    assert report["fit_seeds"] == [42]
-    assert report["validation_seeds"] == [43]
+    assert report["fit_seeds"] == [73]
+    assert report["validation_seeds"] == [74]
     assert set(report["thresholds"]) == {"nis_threshold", "window_tau"}
     assert all(0 < value < float("inf") for value in report["thresholds"].values())
     for variant in ("prior_validation", "candidate_validation"):
@@ -88,3 +90,13 @@ def test_proxy_cli_can_run_named_navigation_baselines(tmp_path: Path) -> None:
     assert len({record["seed"] for record in records}) == 1
     assert records[1]["extra"]["range_estimator"] == "median"
     assert records[2]["extra"]["range_estimator"] == "oracle"
+
+
+    run_project_script(
+        tmp_path, "08_analyze_results.py", "--in", str(output_path), "--paired",
+    )
+    with (tmp_path / "navigation_baselines_paired.csv").open(newline="") as report:
+        paired_results = list(csv.DictReader(report))
+    assert len(paired_results) == 6
+    assert {row["comparison"] for row in paired_results} == {"clean__median", "clean__oracle"}
+    assert all(row["baseline"] == "clean" and row["n"] == "1" for row in paired_results)

@@ -32,7 +32,8 @@ def wilson_ci(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
     denom = 1.0 + z * z / n
     centre = (p + z * z / (2.0 * n)) / denom
     half = (z * np.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n))) / denom
-    return max(0.0, centre - half), min(1.0, centre + half)
+    # Keep the observed proportion inside its interval despite rounding.
+    return max(0.0, min(p, centre - half)), min(1.0, max(p, centre + half))
 
 
 def z_from_level(level: float) -> float:
