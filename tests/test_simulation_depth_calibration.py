@@ -23,15 +23,20 @@ def test_depth_report_uses_aligned_errors_and_panel_mask(tmp_path: Path) -> None
     """Check signed bias, error spread, and exclusion of invalid pairs."""
     capture_path = tmp_path / "frames.npz"
     report_path = tmp_path / "report.json"
+    predictions_path = tmp_path / "predictions.npz"
+    preview_dir = tmp_path / "previews"
     np.savez(
         capture_path,
         reference_depth_m=np.array([[[2.0, 4.0], [6.0, 8.0]]]),
         predicted_depth_m=np.array([[[3.0, 3.0], [6.0, np.nan]]]),
         panel_mask=np.array([[[True, False], [False, True]]]),
+        rgb=np.zeros((1, 2, 2, 3), dtype=np.uint8),
+        timestamp_s=np.array([1.0]),
     )
     completed = subprocess.run(
         [sys.executable, str(PROJECT_ROOT / "scripts/03_calibrate_depth.py"),
-         "--in", str(capture_path), "--out", str(report_path)],
+         "--in", str(capture_path), "--out", str(report_path),
+         "--predictions-out", str(predictions_path), "--preview-dir", str(preview_dir)],
         cwd=tmp_path, capture_output=True, text=True, timeout=30,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -41,6 +46,11 @@ def test_depth_report_uses_aligned_errors_and_panel_mask(tmp_path: Path) -> None
     assert report["overall"]["rmse_m"] == pytest.approx(np.sqrt(2 / 3))
     assert report["panel"]["bias_m"] == 1.0
     assert report["background"]["bias_m"] == -0.5
+    assert (preview_dir / "frame_0000.png").read_bytes().startswith(b"\x89PNG")
+    with np.load(predictions_path, allow_pickle=False) as predictions:
+        np.testing.assert_allclose(predictions["predicted_depth_m"], [[[3.0, 3.0], [6.0, np.nan]]])
+        np.testing.assert_allclose(predictions["timestamp_s"], [1.0])
+        assert predictions["panel_mask"].dtype == np.bool_
 
 
 def test_metric_depth_loader_restores_original_frame_shape(

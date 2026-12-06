@@ -329,8 +329,14 @@ background results.
 
 ```bash
 python scripts/03_calibrate_depth.py --in data/capture.npz \
-    --distance-edges 0 1 2 4 8 20 --out data/depth_report.json
+    --distance-edges 0 1 2 4 8 20 --out data/depth_report.json \
+    --predictions-out data/capture_with_predictions.npz --preview-dir data/depth_previews
 ```
+
+The prediction archive preserves RGB, reference depth, timestamps, and odometry
+when those arrays are present. Pass it to `scripts/07_replay_capture.py` with
+`--depth-key predicted_depth_m` to reproduce decisions using inferred depth.
+The preview PNGs use the same metre scale for reference and predicted depth.
 
 The JSON reports signed bias, residual standard deviation, MAE, and RMSE in
 metres. Optional distance bins fit the nonnegative standard-deviation model
@@ -355,6 +361,158 @@ The 100-seed proxy matrix, accompanying figures, and proxy report are complete.
 The checklist below covers the work needed for the rendered experiment and
 final report. Run Gazebo and ROS 2 locally. Use Kaggle for GPU depth inference
 and the offline Stage 1 experiment once the required code and captures are ready.
+
+### Your two-day run guide
+
+Your part is to produce a fresh Gazebo capture, record one live demo, and
+review one real-model depth comparison. The existing [proxy report](REPORT.md)
+already covers the CPU experiment. The files under `data/raw/gazebo_smoke/`
+are useful for checking setup. Keep fresh captures in a separate directory.
+
+#### 1. Start Gazebo and verify the bridge locally
+
+Open three terminals. In each, start in the project directory and source the
+local ROS 2 installation.
+
+```bash
+cd "/home/haroon/Study/Senior_Fall/Mobile Robotics/Project/mobile_adv_depth"
+source /opt/ros/lyrical/setup.bash
+```
+
+**Terminal 1** validates the world and opens the Gazebo GUI. Check that the
+simulation is playing, the robot starts upright, and the blue panel faces
+the robot.
+
+```bash
+gz sdf --check sim/ros2_interface/worlds/corridor.sdf
+gz sim -r sim/ros2_interface/worlds/corridor.sdf
+```
+
+**Terminal 2** runs the bridge. Keep it open throughout capture.
+
+```bash
+ros2 run ros_gz_bridge parameter_bridge --ros-args \
+    -p config_file:="$(pwd)/sim/ros2_interface/bridge.yaml"
+```
+
+**Terminal 3** checks that messages arrive. Run each rate check for a few
+seconds, then press Ctrl+C before running the next one.
+
+```bash
+ros2 topic list
+ros2 topic hz /camera/image_raw
+ros2 topic hz /camera/depth
+ros2 topic hz /odom
+```
+
+If a rate check stays silent, confirm that Gazebo is playing, inspect the
+bridge terminal for errors, and compare `gz topic -l` with
+`ros2 topic list`. Save the first error and the missing topic name before
+moving on.
+
+#### 2. Record a stationary capture and a clean moving demo
+
+In Terminal 3, record 30 stationary frames first.
+
+```bash
+mkdir -p data/raw/presentation
+python3 scripts/05_record_gazebo_capture.py --frames 30 --timeout 60 \
+    --out data/raw/presentation/clean_stationary.npz
+```
+
+For the moving capture, stop and restart the world and bridge so the robot
+begins at its configured spawn. Open a **fourth terminal**, set up ROS 2 as
+above, and start the recorder there.
+
+```bash
+python3 scripts/05_record_gazebo_capture.py --frames 120 --timeout 90 \
+    --out data/raw/presentation/clean_moving.npz
+```
+
+Immediately afterward, use Terminal 3 to run the clean reference-depth demo.
+If possible, screen-record the Gazebo GUI from the start of the drive through
+the goal or final stop.
+
+```bash
+python3 scripts/09_evaluate_gazebo.py --timeout 110 \
+    --out data/raw/presentation/clean_demo.json
+```
+
+Check the capture shapes and the demo's recorded outcome.
+
+```bash
+python3 - <<'PYCODE'
+import json
+from pathlib import Path
+import numpy as np
+
+folder = Path("data/raw/presentation")
+for name in ("clean_stationary.npz", "clean_moving.npz"):
+    with np.load(folder / name, allow_pickle=False) as capture:
+        print(name, {key: capture[key].shape for key in capture.files})
+demo = json.loads((folder / "clean_demo.json").read_text())
+print({key: demo[key] for key in ("outcome", "final_world_xy", "min_lidar_return_m")})
+PYCODE
+```
+
+RGB and reference depth should share frame count and image dimensions, and
+odometry should have one pose per frame. Compare the reported outcome with
+what you saw. A `sensor_timeout` calls for checking the bridge and
+`/evaluation/ground_truth`. Keep the JSON and clip even if the robot times out
+or hits an obstacle. For a calibration result that generalizes across
+viewpoints, collect additional clean episodes and assign whole captures to
+fit or validation. Adjacent frames from one drive belong in the same split.
+
+#### 3. Run one real-model depth comparison on Kaggle
+
+Enable a GPU in the notebook. Attach the project checkout with the
+`--predictions-out` and `--preview-dir` options, the official indoor Small
+metric checkpoint, the upstream Depth Anything V2 checkout, and the capture
+archives. Use the stationary capture for the first smoke test. Keep Kaggle's
+preinstalled CUDA-enabled PyTorch. See the [Kaggle runbook](RUNBOOK.md#7-kaggle-workflow-recommended).
+
+Copy or clone the project into `/kaggle/working/mobile_adv_depth`. In a Kaggle
+`%%bash` cell, replace the three example `/kaggle/input/` paths with the paths
+shown in your notebook's Inputs pane.
+
+```bash
+set -e
+cd /kaggle/working/mobile_adv_depth
+python -m pip install -q -e .
+python -m pip install -q -r requirements-depth.txt
+python -c 'import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))'
+
+capture=/kaggle/input/captures/clean_stationary.npz
+checkpoint=/kaggle/input/weights/Depth_Anything_V2_Metric_Indoor_Small.pth
+metric_source=/kaggle/input/depth-anything-v2/metric_depth
+output=/kaggle/working/presentation-depth
+mkdir -p "$output"
+PYTHONPATH="$metric_source${PYTHONPATH:+:$PYTHONPATH}" \
+    python scripts/03_calibrate_depth.py --in "$capture" --device cuda \
+    --set "depth.checkpoint=$checkpoint" --distance-edges 0 1 2 4 8 20 \
+    --out "$output/depth_report.json" \
+    --predictions-out "$output/capture_with_predictions.npz" \
+    --preview-dir "$output/depth_previews"
+```
+
+Check that the report has valid pixels and finite error metrics. Open the PNGs
+and compare image orientation, corridor walls, floor, and panel edges using
+the shared metre scale. If the stationary run works, repeat the command
+with the moving capture and a different output directory. Use one clear
+comparison image in the presentation and keep its matching report.
+
+#### 4. Hand back the files
+
+- [ ] Share the paths to `clean_stationary.npz`, `clean_moving.npz`, and any
+  separate fit or validation captures.
+- [ ] Save `clean_demo.json` and the screen recording if available. Note the
+  outcome you saw and any discrepancy with the JSON.
+- [ ] Save the Kaggle notebook outputs, including `depth_report.json`,
+  `capture_with_predictions.npz`, and the preview PNGs. Note any misalignment
+  or clipped depth you see.
+- [ ] If a run is blocked, send the command, the first error, and which files
+  were created. The demo and Kaggle comparison can be reviewed independently
+  as soon as their outputs are available.
 
 ### Local Gazebo setup and data capture
 
