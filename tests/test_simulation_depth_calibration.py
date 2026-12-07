@@ -143,3 +143,60 @@ def test_capture_replay_repeats_commands(tmp_path: Path) -> None:
     trace = [json.loads(line) for line in first.read_text().splitlines()]
     assert len(trace) == 3
     assert all(frame["linear_m_s"] > 0.0 and frame["angular_rad_s"] == 0.0 for frame in trace)
+
+
+def test_replay_floor_mask_changes_startup_steering(tmp_path: Path) -> None:
+    """Verify the optional mask keeps flat floor from triggering avoidance."""
+    from common.configuration_loader import load_config
+
+    config = load_config(PROJECT_ROOT)
+    camera = config.robot.intrinsics()
+    depth = np.full((1, camera.height, camera.width), 4.0, dtype=np.float32)
+    rows = np.arange(camera.height)
+    below_horizon = rows > camera.cy
+    floor_depth = config.robot.camera_height_m * camera.fy / (rows[below_horizon] - camera.cy)
+    depth[:, below_horizon] = np.minimum(depth[:, below_horizon], floor_depth[:, None])
+    capture = tmp_path / "floor.npz"
+    np.savez(capture, reference_depth_m=depth, odom_pose=np.zeros((1, 3)), timestamp_s=[0.0])
+    commands = []
+    for mask_flag in ([], ["--mask-floor"]):
+        output = tmp_path / "trace.jsonl"
+        subprocess.run(
+            [sys.executable, str(PROJECT_ROOT / "scripts/07_replay_capture.py"), "--in",
+             str(capture), "--goal", "5", "0", "--out", str(output), *mask_flag],
+            check=True, timeout=30, capture_output=True,
+        )
+        commands.append(json.loads(output.read_text()))
+    assert commands[0]["angular_rad_s"] > 0
+    assert commands[1]["angular_rad_s"] == 0
+    assert commands[1]["linear_m_s"] > 0
+
+
+def test_checkpoint_comparison_counts_missed_and_unnecessary_stops(tmp_path: Path) -> None:
+    """Score identical inputs and reject predictions from a different RGB frame."""
+    archive_a = tmp_path / "small.npz"
+    archive_b = tmp_path / "base.npz"
+    report_path = tmp_path / "comparison.json"
+    rgb = np.zeros((2, 480, 640, 3), dtype=np.uint8)
+    reference = np.broadcast_to(
+        np.array([0.25, 1.0], dtype=np.float32)[:, None, None], rgb.shape[:3],
+    )
+    inputs = {"rgb": rgb, "reference_depth_m": reference, "timestamp_s": [1.0, 2.0]}
+    np.savez(archive_a, **inputs, predicted_depth_m=reference[::-1])
+    np.savez(archive_b, **inputs, predicted_depth_m=reference)
+    command = [
+        sys.executable, str(PROJECT_ROOT / "scripts/12_compare_depth_checkpoints.py"),
+        "--archives", str(archive_a), str(archive_b), "--out", str(report_path),
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    assert completed.returncode == 0, completed.stderr
+    small, base = json.loads(report_path.read_text())["scores"]
+    assert small["reference_stop_frames"] == base["reference_stop_frames"] == 1
+    assert small["missed_stop_frames"] == small["stops_outside_reference_zone"] == 1
+    assert base["missed_stop_frames"] == base["stops_outside_reference_zone"] == 0
+
+    rgb[0, 0, 0, 0] = 1
+    np.savez(archive_b, **inputs, predicted_depth_m=reference)
+    mismatched = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    assert mismatched.returncode != 0
+    assert "does not contain the same aligned frames" in mismatched.stderr

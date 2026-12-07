@@ -88,3 +88,90 @@ def test_hard_stop_holds_turn_direction_until_ranges_clear() -> None:
     assert first.reason == second.reason == "hard_stop"
     assert recovered.v > 0.0
     assert recovered.w > 0.0
+
+
+def test_avoidance_turn_speed_cap_applies_until_heading_aligns() -> None:
+    """Cap translation while steering toward an avoidance heading."""
+    config = load_config(PROJECT_ROOT, {"robot.planner.avoid_turn_v_max": 0.10}).robot.planner
+    planner = ReactivePlanner(config, bearings=np.array([-0.4, 0.0, 0.4]))
+    valid = np.ones(3, dtype=bool)
+    goal = (5.0, 0.0)
+    pose = Pose(0.0, 0.0, 0.0)
+    blocked = np.array([4.0, 1.5, 3.0])
+    turning = planner.step(pose, goal, blocked, valid)
+    aligned = planner.step(
+        Pose(0.0, 0.0, np.deg2rad(config.avoid_angle_deg)), goal, blocked, valid,
+    )
+    assert turning.avoidance_turn_active
+    assert turning.v == 0.10
+    assert turning.w == config.w_max
+    assert not aligned.avoidance_turn_active
+    assert aligned.v == config.v_max
+    assert aligned.w == pytest.approx(0.0)
+
+
+def test_avoidance_speed_cap_does_not_limit_goal_steering() -> None:
+    """Keep ordinary goal steering at normal speed even while turning."""
+    config = load_config(PROJECT_ROOT, {"robot.planner.avoid_turn_v_max": 0.10}).robot.planner
+    planner = ReactivePlanner(config, bearings=np.array([-0.4, 0.0, 0.4]))
+    command = planner.step(Pose(0.0, 0.0, 0.0), (5.0, 2.0), np.full(3, 4.0),
+                           np.ones(3, dtype=bool))
+    assert not command.avoidance_turn_active
+    assert command.v == config.v_max
+    assert command.w > 0.0
+
+
+@pytest.mark.parametrize(
+    "raw_goal_range, exit_clearance, resumes_goal",
+    [(4.0, None, True), (1.5, None, False), (np.nan, None, False),
+     (2.5, None, False), (2.5, 2.0, True)],
+)
+def test_avoidance_exit_requires_current_goal_clearance(
+    raw_goal_range: float, exit_clearance: float | None, resumes_goal: bool,
+) -> None:
+    """Allow an observed clear goal direction to end a completed detour."""
+    config = load_config(PROJECT_ROOT, {
+        "robot.planner.d_avoid": 3.0,
+        "robot.planner.avoid_exit_on_clear_goal": True,
+        "robot.planner.avoid_goal_exit_clearance_m": exit_clearance,
+    }).robot.planner
+    bearings = np.linspace(-0.6, 0.6, 9)
+    planner = ReactivePlanner(config, bearings=bearings)
+    valid = np.ones(9, dtype=bool)
+    goal = (6.0, 0.0)
+    ranges = np.full(9, 4.0)
+    ranges[4] = 1.5
+    planner.step(Pose(0.0, 0.0, 0.0), goal, ranges, valid)
+    ranges[4] = 4.0
+    ranges[2] = 1.5
+    raw_ranges = ranges.copy()
+    raw_ranges[7] = raw_goal_range
+    command = planner.step(
+        Pose(0.0, 0.0, np.deg2rad(30)), goal, ranges, valid,
+        raw_ranges=raw_ranges, travel=config.avoid_commit_m,
+    )
+    assert (command.w < -0.1) == resumes_goal
+
+
+def test_completed_detour_scans_for_goal_before_moving() -> None:
+    """Turn toward the off-camera goal at rest and wait for clear current depth."""
+    config = load_config(PROJECT_ROOT, {
+        "robot.planner.avoid_exit_on_clear_goal": True,
+        "robot.planner.avoid_scan_for_goal": True,
+    }).robot.planner
+    planner = ReactivePlanner(config, bearings=np.linspace(-0.6, 0.6, 9))
+    valid = np.ones(9, dtype=bool)
+    ranges = np.full(9, 4.0)
+    ranges[4] = 1.5
+    goal = (6.0, 0.0)
+    planner.step(Pose(0.0, 0.0, 0.0), goal, ranges, valid)
+    scan = planner.step(Pose(2.0, 2.0, 0.5), goal, ranges, valid, travel=config.avoid_commit_m)
+    assert scan.v == 0.0 and scan.w < 0.0
+    assert scan.reason == "scan_for_goal"
+    assert scan.avoidance_heading_rad is not None
+
+    aligned = Pose(2.0, 2.0, scan.avoidance_heading_rad)
+    blocked = planner.step(aligned, goal, ranges, valid)
+    assert blocked.v == 0.0 and blocked.reason == "scan_for_goal"
+    clear = planner.step(aligned, goal, np.full(9, 4.0), valid)
+    assert clear.v > 0.0 and clear.avoidance_heading_rad is None

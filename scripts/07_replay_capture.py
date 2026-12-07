@@ -29,6 +29,8 @@ def main() -> int:
     parser.add_argument("--defenses", nargs="*", choices=KNOWN_DEFENSES, default=[])
     parser.add_argument("--depth-key", choices=["reference_depth_m", "predicted_depth_m"],
                         default="reference_depth_m")
+    parser.add_argument("--mask-floor", action="store_true",
+                        help="apply the live evaluator's level-camera floor mask")
     args = parser.parse_args()
     if not np.all(np.isfinite(args.goal)):
         parser.error("goal coordinates must be finite")
@@ -56,7 +58,10 @@ def main() -> int:
         midpoint_heading = previous_pose.theta + yaw_delta / 2.0
         travel_m = ((pose.x - previous_pose.x) * cos(midpoint_heading)
                     + (pose.y - previous_pose.y) * sin(midpoint_heading))
-        ranges, valid = extract_ranges(depth, intrinsics, sectors, max_range=config.robot.max_range)
+        ranges, valid = extract_ranges(
+            depth, intrinsics, sectors, max_range=config.robot.max_range,
+            camera_height_m=config.robot.camera_height_m if args.mask_floor else None,
+        )
         output = pipeline.step(
             Observation(ranges, valid, stamp=float(stamp)),
             pose, tuple(args.goal), travel_m, yaw_delta, depth=depth,

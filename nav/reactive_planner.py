@@ -21,6 +21,9 @@ from common.configuration_loader import PlannerConfig
 from common.shared_data_contracts import Command, Pose
 
 
+AVOIDANCE_ALIGNMENT_RAD = np.deg2rad(3.0)
+
+
 def wrap_angle(angle_rad: float) -> float:
     """Return the equivalent angle in radians in the interval [-pi, pi)."""
     return float((angle_rad + np.pi) % (2.0 * np.pi) - np.pi)
@@ -46,6 +49,7 @@ class ReactivePlanner:
         self._avoid_heading: float | None = None
         self._last_dir = 0             # remember the side across re-triggers
         self._escape_direction = 0
+        self._scanning_for_goal = False
 
     def reset(self) -> None:
         """Clear committed avoidance and hard-stop steering between episodes."""
@@ -54,6 +58,7 @@ class ReactivePlanner:
         self._avoid_heading = None
         self._last_dir = 0
         self._escape_direction = 0
+        self._scanning_for_goal = False
 
     # ------------------------------------------------------------------ #
     def _clearance_at(self, heading: float, pose: Pose, ranges: np.ndarray,
@@ -137,8 +142,44 @@ class ReactivePlanner:
         left_clear = float(np.min(ranges[left])) if np.any(left) else self.max_range
         right_clear = float(np.min(ranges[right])) if np.any(right) else self.max_range
 
+        goal_heading_error = wrap_angle(goal_bearing - pose.theta)
+        goal_visible = bool(np.min(phi) <= -goal_heading_error <= np.max(phi))
+        can_resume_goal = False
+        if self.cfg.avoid_exit_on_clear_goal and (
+            self.cfg.avoid_goal_exit_clearance_m is None or self._last_dir != 0
+        ):
+            if goal_visible:
+                goal_sector = int(np.argmin(np.abs(phi + goal_heading_error)))
+                goal_sectors = slice(max(0, goal_sector - 1), goal_sector + 2)
+                exit_clearance = self.cfg.avoid_goal_exit_clearance_m
+                if exit_clearance is None:
+                    exit_clearance = self.cfg.d_avoid
+                clear_distance = min(exit_clearance, dist + self.cfg.goal_radius)
+                current_ranges = raw if raw is not None else ranges
+                can_resume_goal = bool(
+                    np.all(valid[goal_sectors])
+                    and np.all(ranges[goal_sectors] > clear_distance)
+                    and np.all(np.isfinite(current_ranges[goal_sectors]))
+                    and np.all(current_ranges[goal_sectors] > clear_distance)
+                )
+
         # --- committed side selection ---------------------------------- #
         self._avoid_left = max(0.0, self._avoid_left - max(0.0, travel))
+        if (self.cfg.avoid_scan_for_goal and self._avoid_dir != 0
+                and self._avoid_left <= 0.0 and not goal_visible):
+            self._scanning_for_goal = True
+        if self._scanning_for_goal:
+            if abs(goal_heading_error) > AVOIDANCE_ALIGNMENT_RAD or not can_resume_goal:
+                return Command(
+                    v=0.0, w=float(np.clip(self.cfg.k_w * goal_heading_error,
+                                           -self.cfg.w_max, self.cfg.w_max)),
+                    reason="scan_for_goal", avoidance_heading_rad=goal_bearing,
+                    avoidance_turn_active=abs(goal_heading_error) > AVOIDANCE_ALIGNMENT_RAD,
+                )
+            self._scanning_for_goal = False
+            self._avoid_dir = 0
+            self._avoid_heading = None
+
         if self._avoid_dir != 0:
             side_clear = left_clear if self._avoid_dir > 0 else right_clear
             if side_clear < self.cfg.d_hard_stop + 0.15:
@@ -146,13 +187,14 @@ class ReactivePlanner:
                 self._last_dir = self._avoid_dir
                 self._avoid_heading = pose.theta + self._avoid_dir * self.avoid_angle
                 self._avoid_left = self.cfg.avoid_commit_m
-            elif self._avoid_left <= 0.0 and fwd_clear > self.cfg.d_avoid:
+            elif self._avoid_left <= 0.0 and (can_resume_goal or fwd_clear > self.cfg.d_avoid):
                 self._avoid_dir = 0
                 self._avoid_heading = None
 
         # do not detour around the end wall if the goal is reachable first
         goal_reachable = dist <= fwd_clear - self.cfg.goal_radius
-        if self._avoid_dir == 0 and fwd_clear < self.cfg.d_avoid and not goal_reachable:
+        if (self._avoid_dir == 0 and fwd_clear < self.cfg.d_avoid
+                and not goal_reachable and not can_resume_goal):
             if self._last_dir != 0:
                 d = self._last_dir
                 side_clear = left_clear if d > 0 else right_clear
@@ -165,7 +207,8 @@ class ReactivePlanner:
             self._avoid_heading = pose.theta + d * self.avoid_angle
             self._avoid_left = self.cfg.avoid_commit_m
 
-        if self._avoid_dir != 0 and self._avoid_heading is not None:
+        avoiding = self._avoid_dir != 0 and self._avoid_heading is not None
+        if avoiding:
             desired = self._avoid_heading
             clear_ahead = self._clearance_at(desired, pose, ranges, valid, phi)
         else:
@@ -175,7 +218,10 @@ class ReactivePlanner:
         angle_err = wrap_angle(desired - pose.theta)
         w = float(np.clip(self.cfg.k_w * angle_err, -self.cfg.w_max, self.cfg.w_max))
 
+        avoidance_turn_active = avoiding and abs(angle_err) > AVOIDANCE_ALIGNMENT_RAD
         v_cap = self.cfg.v_max
+        if avoidance_turn_active and self.cfg.avoid_turn_v_max is not None:
+            v_cap = min(v_cap, self.cfg.avoid_turn_v_max)
         if policy_cmd is not None:
             v_cap = min(v_cap, max(0.0, policy_cmd.v))
         v = min(v_cap, self.cfg.k_v * dist)
@@ -183,4 +229,8 @@ class ReactivePlanner:
         if abs(angle_err) > np.pi / 2:
             v = 0.0
         reason = policy_cmd.reason if policy_cmd is not None else ""
-        return Command(v=float(max(0.0, v)), w=w, stop=False, reason=reason)
+        return Command(
+            v=float(max(0.0, v)), w=w, reason=reason,
+            avoidance_turn_active=bool(avoidance_turn_active),
+            avoidance_heading_rad=self._avoid_heading if avoiding else None,
+        )

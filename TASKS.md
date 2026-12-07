@@ -1,12 +1,14 @@
 # Task List — Adversarial Depth Estimation for Mobile Robot Navigation
 
+For the December 7 status and presentation priorities, see [README.md](README.md#presentation-status-and-next-steps) and [REPORT.md](REPORT.md#presentation-runs-on-7-december-2026). The milestone notes below preserve the original planning snapshot.
+
 Derived from `Mobile_Robotics_Project_Proposal.pdf` and an audit of the current
 `mobile_adv_depth/` skeleton (Nov 30).
 
 **Legend**
 - **P0** = blocks everything else · **P1** = core deliverable · **P2** = stretch
 - **Owner:** A = depth / attack / estimation, B = sim / navigation / consistency / eval, AB = joint
-- Status reflects the code as it exists today.
+- Status reflects the original November 30 audit.
 
 ---
 

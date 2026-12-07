@@ -185,8 +185,8 @@ The same open items, ordered by what to do first, are in §9.
 
 ### Depth & poster experiments
 
-- [ ] [partial] The metric-indoor loader supports local Depth Anything V2 checkpoints. Real-weight CPU inference passed on one Gazebo frame. Calibration across separate episodes remains open.
-- [ ] [partial] Clean depth reporting fits distance-dependent noise from aligned ground truth. A rendered dataset is needed to calibrate the project.
+- [x] [done] Real-weight Depth Anything V2 indoor Small inference ran locally on CPU and on the RTX 2050. Calibration across separate episodes remains open.
+- [ ] [partial] Clean depth reporting measures errors across distance bins. Collect independent rendered episodes before fitting and validating the project calibration.
 - [ ] [partial] Complete and validate the Stage 1 poster experiment in `attack/stage_one_patch_optimizer.py`.
 - [ ] [partial] Stage 2 texture baking renders a test poster in Gazebo. Optimized-poster validation and fine-tuning remain open.
 
@@ -310,6 +310,13 @@ Its report includes the lowest valid lidar return, the command trace, and
 safe-stop status. The lidar reading covers the sensor's forward field of view.
 The evaluation pipeline uses synchronized reference depth and odometry.
 
+The live reference-depth evaluator uses the camera height and intrinsics to
+exclude floor-level pixels before computing obstacle ranges. It keeps points
+above a 0.04 m clearance plane, including obstacle faces below the horizon.
+The option `--include-floor` reproduces the previous live extraction.
+New traces include the world and odometry distance to the goal and raw ranges
+by sector. Earlier offline replay results retain their original extraction.
+
 For Stage 1, provide the clean capture and a NumPy array of its panel corners
 in pixel coordinates, ordered top-left, top-right, bottom-right, bottom-left.
 
@@ -359,8 +366,8 @@ priors remain in use for the published baseline.
 
 The 100-seed proxy matrix, accompanying figures, and proxy report are complete.
 The checklist below covers the work needed for the rendered experiment and
-final report. Run Gazebo and ROS 2 locally. Use Kaggle for GPU depth inference
-and the offline Stage 1 experiment once the required code and captures are ready.
+final report. Run Gazebo and ROS 2 locally. Use the laptop GPU for the first
+depth comparison, with Kaggle available as a fallback.
 
 ### Your two-day run guide
 
@@ -463,13 +470,221 @@ or hits an obstacle. For a calibration result that generalizes across
 viewpoints, collect additional clean episodes and assign whole captures to
 fit or validation. Adjacent frames from one drive belong in the same split.
 
-#### 3. Run one real-model depth comparison on Kaggle
+#### 3. Run one real-model depth comparison locally
+
+The RTX 2050 has 4 GB of VRAM. The laptop's NVIDIA driver reports CUDA 13.2,
+and the existing system PyTorch is CPU-only. Create a separate Python
+environment for CUDA-enabled depth inference. Keep the Gazebo, ROS 2 bridge,
+recorder, and live evaluator in their regular ROS 2 terminals so they keep
+using their existing Python packages.
+
+**One-time setup.** Open a new terminal in the project directory. Use the
+`.venv-gpu` directory. Python 3.14's virtual environment ignores its own contents in Git.
+
+```bash
+python3 -m venv .venv-gpu
+source .venv-gpu/bin/activate
+python -m pip install --upgrade pip
+python -m pip install torch==2.14.1 torchvision==0.29.1 \
+    --index-url https://download.pytorch.org/whl/cu130
+python -m pip install -e .
+python -m pip install -r requirements-depth.txt
+```
+
+The PyTorch CUDA 13.0 wheels supply the inference runtime dependencies. The
+installed NVIDIA driver is sufficient for these wheels, so this setup does
+not require a separate CUDA Toolkit installation. [Official PyTorch install commands](https://pytorch.org/get-started/previous-versions/)
+
+If pip reports `launch-ros requires osrf_pycommon` after successfully
+installing the depth packages, check the GPU environment without an inherited
+ROS Python path.
+
+```bash
+env -u PYTHONPATH python -m pip check
+```
+
+If that prints `No broken requirements found.`, proceed with depth inference.
+Open a fresh terminal for GPU work and source ROS 2 only in the Gazebo and ROS
+terminals.
+
+**Verify the GPU from the activated environment.**
+
+```bash
+python - <<'PYCODE'
+import torch
+
+print("PyTorch", torch.__version__, "CUDA build", torch.version.cuda)
+assert torch.cuda.is_available(), "PyTorch cannot access the GPU"
+print(torch.cuda.get_device_name(0))
+print((torch.ones(4, device="cuda") * 2).tolist())
+PYCODE
+```
+
+Expect `NVIDIA GeForce RTX 2050` and `[2.0, 2.0, 2.0, 2.0]`. If CUDA is
+unavailable, run `command -v python` to confirm the executable is under
+`.venv-gpu/bin/`, then run `nvidia-smi` in the same terminal to check that
+the driver sees the GPU. A failed check is a reason to try CPU inference or
+the Kaggle fallback below.
+
+**Use the environment for depth inference.** In future depth-only terminals,
+activate it with `source .venv-gpu/bin/activate`. The inference command also
+needs the official Depth Anything V2 source and the indoor Small checkpoint.
+Reuse an existing upstream checkout if you have one. Otherwise clone it
+outside the project repository.
+
+```bash
+# Only needed if you don't already have the upstream source.
+git clone https://github.com/DepthAnything/Depth-Anything-V2.git "$HOME/Depth-Anything-V2"
+```
+
+Set `metric_source` to the checkout's `metric_depth` directory. The project
+already expects the checkpoint at
+`pretrained/Depth_Anything_V2_Metric_Indoor_Small.pth`. Start with the
+stationary capture. Close Gazebo first if it is competing for GPU memory.
+
+```bash
+source .venv-gpu/bin/activate
+metric_source="$HOME/Depth-Anything-V2/metric_depth"
+output=data/raw/presentation/local_gpu_stationary
+mkdir -p "$output"
+PYTHONPATH="$metric_source" \
+    python scripts/03_calibrate_depth.py \
+    --in data/raw/presentation/clean_stationary.npz --device cuda \
+    --distance-edges 0 1 2 4 8 20 --out "$output/depth_report.json" \
+    --predictions-out "$output/capture_with_predictions.npz" \
+    --preview-dir "$output/depth_previews"
+deactivate
+```
+
+Check that the report has valid pixels and finite error metrics, then compare
+the RGB, reference-depth, and predicted-depth previews. If this run works,
+repeat with `clean_moving.npz` and a new output directory. If CUDA runs out
+of memory, retry with Gazebo closed and `--set depth.input_size=392`. Keep
+that input size with the results. Either `--device cpu` or Kaggle can be
+used if the local GPU setup remains blocked.
+
+#### Run a live predicted-depth trial
+
+Start a fresh Gazebo world and bridge in the usual ROS terminals. In a third
+terminal use the GPU environment's Python and the ROS 2 paths. On this
+Ubuntu/ROS 2 Lyrical machine, the system package directory supplies ROS
+dependencies such as EmPy. Keep the GPU environment's package directory
+first so the evaluator loads its CUDA PyTorch.
+
+```bash
+source /opt/ros/lyrical/setup.bash
+venv_site=$(.venv-gpu/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+PYTHONPATH="$venv_site:$HOME/Depth-Anything-V2/metric_depth:$PYTHONPATH:/usr/lib/python3/dist-packages" \
+    .venv-gpu/bin/python scripts/09_evaluate_gazebo.py \
+    --depth-source predicted --device cuda --timeout 110 \
+    --out data/raw/presentation/clean_predicted_gui/demo.json
+```
+
+The evaluator synchronizes RGB with wheel odometry, predicts depth on the
+selected device, and applies the same floor mask and planner used in
+reference mode. Gazebo pose, chassis contact, and lidar supply outcome
+measurements. The JSON records the depth source, device, and median and
+95th-percentile inference latency. Start the screen recording before the
+evaluator and save it alongside the JSON. Two headless predicted-depth
+trials collided. The instrumented repeat registered kiosk contact. See
+the [live comparison](REPORT.md#live-clean-navigation-with-predicted-depth).
+
+For a matched diagnostic run, add `--compare-reference` in predicted mode.
+The trace then contains synchronized simulator and predicted sector ranges
+with and without floor masking. Only the selected predicted input controls
+the robot. Use `--set robot.planner.v_max=0.25` with either depth source for
+the lower-speed check, and give each trial a separate output file. The
+`command_compute_ms` field measures processing from the accepted callback
+to command publication. It excludes time the frame spent in ROS or Gazebo
+queues.
+
+For the camera-only avoidance-turn experiment, add
+`--set robot.planner.avoid_turn_v_max=0.10` to the predicted-depth command
+and save to a fresh output path. Leave `--lidar-guard` off. The 0.10 m/s cap
+applies while the planner is more than 3° away from its avoidance heading.
+The regular speed limit still applies during straight travel and ordinary
+goal steering. With `--compare-reference`, simulator depth is logged for
+analysis only. The trace logs `avoidance_turn_active`, commanded
+`angular_rad_s`, and measured `odom_angular_rad_s` with its own timestamp.
+[Camera-only turn-cap comparison](REPORT.md#camera-only-avoidance-turn-speed-cap)
+
+For the independent camera-only steering loop, add `--odometry-steering`
+to the predicted-depth evaluator command. The following options reproduce
+the slow approach used to compare steering against the GUI trace.
+
+```bash
+--odometry-steering --set depth.input_size=392 \
+  --set robot.planner.v_max=0.20 \
+  --set robot.planner.avoid_turn_v_max=0.10 \
+  --set robot.planner.avoid_exit_on_clear_goal=true
+```
+
+Append these options to the evaluator command and use a fresh output path.
+Depth still selects avoidance headings. The steering timer checks wheel
+odometry every 50 ms and holds translation during avoidance alignment.
+To test the detour exit independently, keep `--set robot.planner.d_avoid=3.0`
+and compare `--set robot.planner.avoid_goal_exit_clearance_m=3.0` against
+`--set robot.planner.avoid_goal_exit_clearance_m=2.0`. Both trials use
+`avoid_exit_on_clear_goal=true`. This setting controls the visible goal
+direction check. The fallback release based on forward clearance still
+uses `d_avoid`.
+
+When the goal stays outside the camera view after a committed detour,
+add `--set robot.planner.avoid_scan_for_goal=true`. The planner stops and
+turns toward the goal, then waits until current predicted depth shows a
+clear goal direction before resuming. Use it with
+`--odometry-steering` and `--set robot.planner.avoid_exit_on_clear_goal=true`.
+
+A single inference worker processes frames without building an inference
+queue. The JSON `trace` contains frame-level planner requests, and
+`steering_trace` contains the commands published by the steering timer.
+Aligned simulator depth is diagnostic when `--compare-reference` is on.
+
+For the optional LiDAR-assisted stop experiment, start a fresh corridor
+world and bridge as above, then add `--lidar-guard` to the predicted-mode
+evaluator command and use a fresh output path. The guard latches zero
+linear and angular velocity when a recent scan sees a return within the
+forward footprint corridor and hard-stop distance. Inspect `reason` and
+`requested_linear_m_s` in the trace. A stop can prevent a collision while
+leaving the goal unfinished. The camera-only baseline uses the same
+evaluator with the flag omitted.
+[Close-range correction results](REPORT.md#held-out-close-range-correction) ·
+[LiDAR-assisted stop results](REPORT.md#lidar-assisted-full-stop-experiment)
+
+#### Compare Indoor Small and Base offline
+
+Use the official [Indoor Base checkpoint](https://huggingface.co/depth-anything/Depth-Anything-V2-Metric-Hypersim-Base)
+at `pretrained/depth_anything_v2_metric_hypersim_vitb.pth`. From the
+project root, use the original capture without predictions as Base input
+so the calibration script runs the selected model.
+
+```bash
+capture=data/raw/presentation/clean_moving.npz
+output=data/raw/presentation/checkpoint_comparison
+PYTHONPATH="$HOME/Depth-Anything-V2/metric_depth" \
+  .venv-gpu/bin/python scripts/03_calibrate_depth.py --in "$capture" --device cuda \
+  --set depth.encoder=vitb \
+  --set depth.checkpoint=pretrained/depth_anything_v2_metric_hypersim_vitb.pth \
+  --out "$output/base_depth_report.json" --predictions-out "$output/base_predictions.npz" \
+  --preview-dir "$output/base_previews"
+
+python3 scripts/12_compare_depth_checkpoints.py \
+  --archives data/raw/presentation/local_gpu_moving/capture_with_predictions.npz \
+  "$output/base_predictions.npz" --out "$output/stop_zone_comparison.json"
+```
+
+The comparison verifies that both archives contain identical timestamps,
+RGB frames, and reference maps. It applies the live floor mask and reports
+missed stop frames, stops outside the reference stop zone, and sector
+errors. This is an offline comparison on a single recorded drive.
+
+#### Kaggle fallback for step 3
 
 Enable a GPU in the notebook. Attach the project checkout with the
 `--predictions-out` and `--preview-dir` options, the official indoor Small
 metric checkpoint, the upstream Depth Anything V2 checkout, and the capture
 archives. Use the stationary capture for the first smoke test. Keep Kaggle's
-preinstalled CUDA-enabled PyTorch. See the [Kaggle runbook](RUNBOOK.md#7-kaggle-workflow-recommended).
+preinstalled CUDA-enabled PyTorch. See the [Kaggle runbook](RUNBOOK.md#7-local-gpu-and-kaggle-fallback).
 
 Copy or clone the project into `/kaggle/working/mobile_adv_depth`. In a Kaggle
 `%%bash` cell, replace the three example `/kaggle/input/` paths with the paths
@@ -503,15 +718,14 @@ comparison image in the presentation and keep its matching report.
 
 #### 4. Hand back the files
 
-- [ ] Share the paths to `clean_stationary.npz`, `clean_moving.npz`, and any
-  separate fit or validation captures.
-- [ ] Save `clean_demo.json` and the screen recording if available. Note the
-  outcome you saw and any discrepancy with the JSON.
-- [ ] Save the Kaggle notebook outputs, including `depth_report.json`,
-  `capture_with_predictions.npz`, and the preview PNGs. Note any misalignment
-  or clipped depth you see.
+- [x] Save `clean_stationary.npz`, `clean_moving.npz`, and `clean_demo.json`.
+  The original files are under `data/raw/presentation/`.
+- [x] Save the stationary and moving depth reports, prediction archives, and previews.
+- [ ] Keep any screen recording with the matching JSON. Note visual
+  behavior the evaluator did not register.
+- [ ] Capture independent fit and validation drives when time permits.
 - [ ] If a run is blocked, send the command, the first error, and which files
-  were created. The demo and Kaggle comparison can be reviewed independently
+  were created. The demo and depth comparison can be reviewed independently
   as soon as their outputs are available.
 
 ### Local Gazebo setup and data capture
@@ -532,33 +746,58 @@ comparison image in the presentation and keep its matching report.
   motion, and goal or contact termination. A moving capture produced identical
   traces on two offline replays.
 
-### Resume next session
+### Presentation status and next steps
 
-The local checkpoint is at
-`pretrained/Depth_Anything_V2_Metric_Indoor_Small.pth` and is ignored by Git.
-The clean 50-frame drive, one-frame depth report, and visual previews are in
-`data/raw/gazebo_smoke/` on this machine. Visual review confirmed the upright
-corridor, the blue panel on the kiosk front, and correct placement of the
-two-color test texture. See [REPORT.md](REPORT.md#rendered-experiments) for
-the goal and contact checks and the one-frame depth results.
+The [research story](story.md) connects the motivation, methodology,
+evaluation, and conclusions. It lists the experiments that still affect
+what the team can claim.
 
-Start by collecting separate clean fit and validation episodes across distances
-and viewpoints, then run metric-depth calibration. The Stage 1 real-weight
-smoke test wrote a poster, but the masked loss rose after the first update.
-Validate the optimization settings before a Kaggle run. For local inference,
-add the official `metric_depth` directory and its Python dependencies to the
-runtime. This session used `/tmp/mobile-adv-depth-upstream/metric_depth` and
-`/tmp/mobile-adv-depth-deps`, which may need to be restored.
+The local RTX 2050 ran Depth Anything V2 indoor Small on the 30-frame
+stationary capture. It measured **+0.905 m bias**, **0.908 m MAE**, and
+**1.042 m RMSE** against simulator reference depth. Both the stationary and
+120-frame moving captures are saved under `data/raw/presentation/` on the
+capture machine. The moving capture ran on CPU and the RTX 2050 using the
+same input frames. The GPU run measured **+0.459 m bias**, **0.576 m MAE**,
+and **0.741 m RMSE**. The [report](REPORT.md#presentation-runs-on-7-december-2026)
+records the results, and a [stationary preview](data/results/rendered_demo/stationary_comparison.png)
+is available in the repository.
 
-### Kaggle GPU runs
+1. **Prepare the presentation.** Use the proxy outcome figure and the RGB,
+   reference-depth, and prediction comparison. Explain that the existing
+   combined defense prevented proxy collisions and also stopped all 100 clean
+   trials.
+2. **Review the moving capture.** Inspect depth boundaries and bias at several
+   points along the drive. Keep this as a descriptive measurement until there
+   are independent calibration and validation episodes.
+3. **Describe the live demos accurately.** One reference-depth smoke run
+   reached the goal, one timed out, and the instrumented repeat collided
+   with the east wall. The repeat has matching evaluator JSON, contact log,
+   and video under `data/raw/presentation/clean_repeat/`. See the
+   [repeat results](REPORT.md#clean-gazebo-repeat-with-contact-logging).
+4. **Show the floor-mask follow-up.** Three fresh headless reference-depth
+   trials reached the goal without collisions after floor masking. Keep this
+   result tied to the same corridor, spawn, and 0.300 m goal radius.
+   See the [validation results](REPORT.md#clean-gazebo-validation-with-floor-masking).
 
-- [ ] Attach the project, the official Depth Anything V2 indoor metric
+The local checkpoint is `pretrained/Depth_Anything_V2_Metric_Indoor_Small.pth`.
+The GPU environment is `.venv-gpu`, with upstream source at
+`$HOME/Depth-Anything-V2/metric_depth`. Raw captures and prediction archives
+are excluded from Git. Keep a separate copy if another person needs them.
+Kaggle is optional for this presentation.
+
+The fixed camera-only configuration reached the goal without recorded
+chassis contact in four clean headless runs with varied starting poses.
+Use the same starts and settings when comparing clean and poster scenes.
+[Repeat results](REPORT.md#clean-camera-only-repeats-across-starting-poses) ·
+[Trajectories](data/results/rendered_demo/camera_only_start_variations.png)
+
+### GPU runs and Kaggle fallback
+
+- [ ] If local inference is blocked, attach the project, the official Depth Anything V2 indoor metric
   checkpoint, the upstream metric implementation, and the synchronized capture
   dataset. Enable a GPU and verify CUDA with the preinstalled PyTorch.
-- [ ] Run a one-capture depth smoke test using the real checkpoint. Then run
-  depth inference and `scripts/03_calibrate_depth.py` on the clean fit and
-  validation captures. Save predicted depth arrays, calibration reports, and
-  paired RGB, reference-depth, and predicted-depth previews.
+- [x] Run the real-checkpoint stationary capture on the RTX 2050 and save predictions, metrics, and previews.
+- [ ] Collect independent fit and validation captures for defensible depth calibration.
 - [ ] Complete and test the Stage 1 offline poster experiment before scheduling
   its Kaggle run. Verify the capture dataset loader, experiment outputs, and
   checkpoint save/resume on a small test run.
@@ -569,7 +808,7 @@ runtime. This session used `/tmp/mobile-adv-depth-upstream/metric_depth` and
 - [ ] If the optional second-model comparison is in scope, run its depth
   inference on the same held-out captures on Kaggle and retain paired outputs.
 
-See [RUNBOOK.md §7](RUNBOOK.md#7-kaggle-workflow-recommended) for GPU setup and
+See [RUNBOOK.md §7](RUNBOOK.md#7-local-gpu-and-kaggle-fallback) for GPU setup and
 output persistence. The depth CLI already accepts `--device cuda` and
 `--set depth.checkpoint=/kaggle/input/<dataset>/<checkpoint>.pth`.
 
@@ -602,7 +841,7 @@ output persistence. The depth CLI already accepts `--device cuda` and
   distances and viewpoints. Check for an upside-down or mirrored image,
   RGB/depth misalignment, incorrectly scaled depth, and clipped or invalid
   floor pixels.
-- [ ] Review Kaggle previews for the same frames. Use a shared depth scale for
+- [ ] Review depth previews for the same frames. Use a shared depth scale for
   predicted and reference maps. Check that the panel mask matches the visible
   panel and that depth boundaries line up with image geometry.
 - [ ] Inspect the Stage 2 rendered texture in the GUI at several distances
@@ -621,7 +860,8 @@ output persistence. The depth CLI already accepts `--device cuda` and
 
 ## 10. Environment notes
 
-- **Local:** Python 3.14, PyTorch CPU (no CUDA), ROS 2 Lyrical + Gazebo installed.
+- **Local:** Python 3.14, ROS 2 Lyrical, and Gazebo. Use the separate
+  [CUDA inference environment](#3-run-one-real-model-depth-comparison-locally) for the RTX 2050.
   ROS/Gazebo are used **locally only**.
 - **Kaggle:** GPU available. Do **not** reinstall torch — a CUDA build is preinstalled.
   The code auto-selects `cuda` when present; override with `--device cpu|cuda`.

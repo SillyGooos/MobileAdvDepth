@@ -33,6 +33,10 @@ planner:
   d_avoid: 2.0
   avoid_angle_deg: 30.0
   avoid_commit_m: 2.0
+  avoid_exit_on_clear_goal: false  # use visible goal sectors to end a committed detour
+  avoid_scan_for_goal: false  # stop and turn toward an off-camera goal after the detour
+  avoid_goal_exit_clearance_m: null  # visible goal clearance, defaults to d_avoid
+  avoid_turn_v_max: null  # optional m/s cap while turning to the avoidance heading
   k_obs: 1.0
   side_bias: 0.05
 

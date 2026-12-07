@@ -3,8 +3,8 @@
 Everything you need to install, run, resume, and extend this project on a
 **local machine** (ROS 2 / Gazebo) or **Kaggle** (GPU, no ROS).
 
-> Implementation status and the remaining task list live in
-> [`PLAN.md`](PLAN.md) §11.  Read that first if you are picking the project up.
+> Current status and presentation priorities are in the
+> [README](README.md#presentation-status-and-next-steps). The original plan is in [PLAN.md](PLAN.md).
 
 ---
 
@@ -22,13 +22,13 @@ Everything you need to install, run, resume, and extend this project on a
 | Paired, resume-safe runner + metrics + Wilson CI + McNemar | ✅ |
 | JSONL results, summary JSON, CSV/LaTeX/figures | ✅ |
 | `scripts/00`, `scripts/06`, `scripts/08` | ✅ |
-| Depth Anything V2 loader / depth calibration | ⛔ not wired |
-| Poster compositor / Stage-1 optimisation / Stage-2 | ⛔ not wired |
-| Gazebo world, recorder, live backend | ⛔ not wired |
-| Unit tests (`tests/`) | ⛔ not written yet |
+| Depth Anything V2 loader and error reporting | Real checkpoint verified on CPU and RTX 2050 |
+| Poster experiments | Stage 1 and texture-baking smoke tests exist. Full validation remains open. |
+| Gazebo world, recorder, live reference-depth evaluator | Smoke tests completed. Paired rendered evaluation remains open. |
+| Automated tests | Run `python -m pytest` |
 
-The proxy pipeline is the **development** loop; final numbers must come from
-Gazebo (see §9).
+The proxy benchmark and rendered smoke results are reported separately in
+[REPORT.md](REPORT.md).
 
 ---
 
@@ -46,8 +46,8 @@ pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e .
 ```
 
-Core pipeline needs only NumPy/SciPy/PyYAML/Matplotlib.  `torch` is optional
-until the depth track is wired.
+The proxy workflow uses NumPy, SciPy, PyYAML, and Matplotlib. Install
+PyTorch for model inference.
 
 ### 2.2 Kaggle GPU
 
@@ -228,76 +228,44 @@ replaced by measured values from `scripts/03`/`04` before final results.
 
 ---
 
-## 7. Kaggle workflow (recommended)
+## 7. Local GPU and Kaggle fallback
 
-1. Upload the project folder as a Kaggle Dataset (or clone the repo).
-2. Upload the depth checkpoint as a separate Dataset.
-3. Notebook:
-   ```python
-   !pip install -q -e /kaggle/working/mobile_adv_depth
-   !python /kaggle/working/mobile_adv_depth/scripts/00_check_environment.py \
-       --device cuda --out /kaggle/working/env.json
-   ```
-4. Run the proxy matrix first (CPU is enough, seconds per trial).  Use the GPU
-   only for depth inference / poster optimisation.
-5. Persist `/kaggle/working/results/`.  Sessions have a wall-clock limit, so
-   prefer `--limit` chunks and rely on resume:
-   ```bash
-   python scripts/06_evaluate_proxy_backend.py --limit 25 --out /kaggle/working/results/core.jsonl
-   # next session: same command resumes and continues with seeds 25..49
-   ```
-   (Note: `--limit` always takes the first N seeds; to advance, change
-   `--set eval.seed=<offset>` or add a `--seed-start` flag — see PLAN §11.)
-6. Set `depth.device=auto`; verify with `00_check_environment.py` that
-   `cuda_available: true`.
+Depth Anything V2 indoor Small ran successfully on the RTX 2050 in an
+isolated `.venv-gpu` environment with PyTorch `2.14.1+cu130`. The README
+has the [setup, CUDA check, and inference commands](README.md#3-run-one-real-model-depth-comparison-locally).
+Keep ROS 2 in separate terminals and set `PYTHONPATH` to the upstream
+`metric_depth` directory for inference.
 
-Memory: CPU depth inference (ViT-S at 518 px) needs ~2–3 GB; GPU T4 is ample.
-The proxy backend needs < 100 MB.
-
----
+Use Kaggle if local runtime or memory becomes a blocker. Attach the project,
+upstream source, indoor metric checkpoint, and captures. Keep Kaggle's
+CUDA-enabled PyTorch and write predictions, reports, and previews under
+`/kaggle/working/`. The proxy results are already available in
+[data/results/proxy_100](data/results/proxy_100).
 
 ## 8. Local robotics workflow
 
-The Gazebo path is not implemented yet.  When it is (PLAN §11, M8):
+Start the Gazebo world and ROS 2 bridge in separate terminals. Use
+`scripts/05_record_gazebo_capture.py` to record aligned RGB, simulator depth,
+and odometry. Use `scripts/07_replay_capture.py` for open-loop replay and
+`scripts/09_evaluate_gazebo.py` for a separate live reference-depth trial.
+Follow the [terminal guide](README.md#your-two-day-run-guide).
 
-```bash
-# planned
-python scripts/01_generate_worlds.py
-python scripts/02_record_episodes.py --layout 1 --frames 300
-python scripts/03_calibrate_depth.py
-python scripts/04_calibrate_defenses.py
-python scripts/07_eval_gazebo.py --out data/results/core_gazebo.jsonl
-```
+Check the visible motion against the JSON outcome. The latest clean trial
+timed out and the operator reported possible contact. Keep the video or
+observation notes with the corresponding JSON for diagnosis.
 
-Until then, all ROS/Gazebo-specific code lives under `sim/ros2_interface/` and
-is intentionally isolated from the pure core.
+## 9. Current limitations
 
----
-
-## 9. Honest current limitations
-
-These are known and tracked in `PLAN.md` §11:
-
-1. **Clean proxy navigation can still time out.** With the simulator confirming
-   arrival and a 0.5 rad/s turn limit, 49 of 50 clean runs reached the 0.30 m
-   goal radius without collisions (seeds 42–91, defenses disabled). All ten
-   baseline seeds passed.
-2. **Scale attack (α = 1.5) currently does not collide** in the proxy; the
-   offset attack (δ = 1 m) does (3/3).  Either strengthen α, shorten
-   `poster_effective_range`, or reduce `d_avoid`; re-tune after fixing (1).
-3. **Defenses false-alarm and latch safe-stop** on clean data (NIS/temporal).
-   `calibration.yaml` is a prior; run `scripts/04` (not written) to calibrate
-   `R`, `Q`, `nis_threshold`, `window_tau`, `ground_threshold` on clean proxy
-   runs.  Until then, `nis_threshold=6.63` is too aggressive.
-4. **KF rotation model is approximate** (sector re-index + turn-noise
-   inflation).  With 16 sectors it is workable; expect tuning.
-5. **Test coverage is partial.** Run `python -m pytest` for the current suite.
-   The full test plan is in `PLAN.md` §6.
-6. **Depth / attack / Gazebo tracks are stubs.**  `depth/model_loader.py`,
-   `attack/stage1_patch.py`, `attack/stage2_texture.py`,
-   `sim/ros2_interface/` still raise or are unwritten.
-
----
+- The clean proxy reached the goal in 99/100 trials with defenses disabled.
+  The combined defense triggered a safe stop in every clean trial with the
+  existing priors.
+- Held-out threshold calibration still misses the clean false-alarm and
+  corruption-detection targets. Keep the candidate results separate from the
+  published proxy benchmark.
+- The stationary RTX 2050 run verifies real-model inference at one viewpoint.
+  Depth calibration still needs disjoint fit and validation episodes.
+- Reproducible paired Gazebo trials and full rendered poster validation remain
+  open. See the [current report](REPORT.md#rendered-experiments).
 
 ## 10. Troubleshooting
 

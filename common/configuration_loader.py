@@ -68,6 +68,10 @@ class PlannerConfig:
     avoid_commit_m: float = 2.0
     k_obs: float = 1.0
     side_bias: float = 0.05
+    avoid_turn_v_max: float | None = None
+    avoid_exit_on_clear_goal: bool = False
+    avoid_goal_exit_clearance_m: float | None = None
+    avoid_scan_for_goal: bool = False
 
 
 @dataclass(frozen=True)
@@ -414,6 +418,22 @@ def _validate(robot: RobotConfig, depth: DepthConfig, ev: EvalConfig,
         raise ConfigError("calibration.q_per_step must be > 0")
     if robot.policy.n_stop < 1 or robot.policy.m_clear < 1:
         raise ConfigError("policy n_stop/m_clear must be >= 1")
+    turn_speed_cap = robot.planner.avoid_turn_v_max
+    if turn_speed_cap is not None and (
+        isinstance(turn_speed_cap, bool)
+        or not isinstance(turn_speed_cap, (int, float))
+        or not 0 <= turn_speed_cap < float("inf")
+    ):
+        raise ConfigError("planner.avoid_turn_v_max must be finite and nonnegative")
+    if robot.planner.avoid_scan_for_goal and not robot.planner.avoid_exit_on_clear_goal:
+        raise ConfigError("planner.avoid_scan_for_goal requires avoid_exit_on_clear_goal")
+    goal_exit_clearance = robot.planner.avoid_goal_exit_clearance_m
+    if goal_exit_clearance is not None and (
+        isinstance(goal_exit_clearance, bool)
+        or not isinstance(goal_exit_clearance, (int, float))
+        or not 0 < goal_exit_clearance < float("inf")
+    ):
+        raise ConfigError("planner.avoid_goal_exit_clearance_m must be finite and positive")
     if robot.planner.d_hard_stop <= robot.robot_radius:
         raise ConfigError("planner.d_hard_stop must exceed robot_radius")
 
@@ -446,6 +466,15 @@ def config_hash(cfg: ProjectConfig) -> str:
         "eval": _jsonable(cfg.eval),
         "calibration": _jsonable(cfg.calibration),
     }
+    if cfg.robot.planner.avoid_turn_v_max is None:
+        # Preserve provenance for runs made before this optional cap existed.
+        payload["robot"]["planner"].pop("avoid_turn_v_max")
+    if not cfg.robot.planner.avoid_exit_on_clear_goal:
+        payload["robot"]["planner"].pop("avoid_exit_on_clear_goal")
+    if cfg.robot.planner.avoid_goal_exit_clearance_m is None:
+        payload["robot"]["planner"].pop("avoid_goal_exit_clearance_m")
+    if not cfg.robot.planner.avoid_scan_for_goal:
+        payload["robot"]["planner"].pop("avoid_scan_for_goal")
     blob = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:16]
 

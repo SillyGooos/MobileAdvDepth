@@ -124,6 +124,8 @@ class Command:
     w: float
     stop: bool = False
     reason: str = ""
+    avoidance_turn_active: bool = False
+    avoidance_heading_rad: float | None = None
 
 
 @dataclass

@@ -81,3 +81,30 @@ def test_oracle_baseline_returns_exact_proxy_ray_distances() -> None:
         kiosk_distance_m / np.cos(backend.phi[kiosk_sectors]),
         rtol=1e-6,
     )
+
+
+def test_floor_mask_keeps_obstacle_pixels_below_horizon() -> None:
+    """A level-camera mask discards flat ground while retaining obstacle faces."""
+    config = load_config(PROJECT_ROOT)
+    intrinsics = config.robot.intrinsics()
+    sectors = config.sector_table
+    camera_height_m = config.robot.camera_height_m
+    rows = np.arange(intrinsics.height)
+    below_horizon = rows > intrinsics.cy
+    depth = np.full((intrinsics.height, intrinsics.width), 8.0)
+    depth[below_horizon] = (
+        camera_height_m * intrinsics.fy / (rows[below_horizon] - intrinsics.cy)
+    )[:, None]
+    # A vertical obstacle starts below the horizon. A crop that removes all
+    # lower image rows would miss it.
+    first_column, last_column = sectors.bounds[sectors.count // 2]
+    depth[300:400, first_column:last_column] = 1.0
+
+    baseline, _ = extract_ranges(depth, intrinsics, sectors, convert_to_ray=False)
+    masked, valid = extract_ranges(
+        depth, intrinsics, sectors, convert_to_ray=False, camera_height_m=camera_height_m,
+    )
+    assert baseline[0] < 2.0
+    assert valid.all()
+    assert masked[0] == 8.0
+    assert masked[sectors.count // 2] == 1.0

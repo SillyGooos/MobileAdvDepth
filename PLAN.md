@@ -1,5 +1,7 @@
 # Coding Plan — `mobile_adv_depth`
 
+For the December 7 status and presentation priorities, see [README.md](README.md#presentation-status-and-next-steps) and [REPORT.md](REPORT.md#presentation-runs-on-7-december-2026). The milestone notes below preserve the original planning snapshot.
+
 Engineering plan for turning the current scaffold into a runnable, testable pipeline.
 Companion to `TASKS.md` (what) — this file is **how**, file by file, in build order.
 
