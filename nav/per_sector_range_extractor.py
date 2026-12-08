@@ -25,6 +25,8 @@ def extract_ranges(
     *,
     camera_height_m: float | None = None,
     floor_clearance_m: float = 0.04,
+    cap_far_ranges: bool = False,
+    diagnostics: dict[str, list[int | float | None]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Return per-sector ray ranges in metres and a corresponding validity mask.
 
@@ -32,6 +34,10 @@ def extract_ranges(
     percentile is more robust than the minimum against isolated noisy pixels.
     With camera_height_m, assume a level camera and discard points at or below
     floor_clearance_m above the ground. The intrinsics must match the image.
+    If provided, diagnostics records usable pixel counts and ranges before
+    the range limits, in sector order. None indicates no finite percentile.
+    With cap_far_ranges, finite ranges above max_range saturate at the
+    limit. Invalid or under-supported sectors still have no measurement.
     """
     depth = np.asarray(depth_m, dtype=np.float64)
     if depth.ndim != 2:
@@ -59,6 +65,9 @@ def extract_ranges(
 
     ranges = np.full(J, np.nan, dtype=np.float32)
     valid = np.zeros(J, dtype=bool)
+    if diagnostics is not None:
+        diagnostics["usable_pixels"] = [0] * J
+        diagnostics["range_before_limits_m"] = [None] * J
 
     for j in range(J):
         u0, u1 = sectors.bounds[j]
@@ -68,13 +77,17 @@ def extract_ranges(
             continue
         patch = depth_roi[:, u0:u1]
         good = patch[usable_pixels[:, u0:u1]]
+        if diagnostics is not None:
+            diagnostics["usable_pixels"][j] = int(good.size)
         if good.size < min_pixels:
             continue
         z = float(np.percentile(good, pct))
         r = z / np.cos(float(sectors.bearings[j])) if convert_to_ray else z
-        if not np.isfinite(r) or r < min_range or r > max_range:
+        if diagnostics is not None and np.isfinite(r):
+            diagnostics["range_before_limits_m"][j] = float(r)
+        if not np.isfinite(r) or r < min_range or (r > max_range and not cap_far_ranges):
             continue
-        ranges[j] = r
+        ranges[j] = min(r, max_range) if cap_far_ranges else r
         valid[j] = True
 
     return ranges, valid

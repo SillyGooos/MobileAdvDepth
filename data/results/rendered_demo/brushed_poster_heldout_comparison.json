@@ -1,0 +1,154 @@
+{
+  "scale": {
+    "fit": [
+      "fit_center",
+      "fit_left"
+    ],
+    "held_out": [
+      "hold_right",
+      "hold_left"
+    ],
+    "alpha": 1.5,
+    "offset_m": 0.0,
+    "steps": 60,
+    "seed": 42,
+    "learning_rate": 0.003,
+    "input_size": 518,
+    "gate_margin_m": 0.05,
+    "qualifies_for_rendered_trial": false,
+    "drive_medians": {
+      "fit_center": {
+        "clean": {
+          "target_mae_m": 0.3868155926465988,
+          "mean_depth_shift_vs_clean_m": 0.0
+        },
+        "initial_noise": {
+          "target_mae_m": 0.9292093515396118,
+          "mean_depth_shift_vs_clean_m": 1.3522623777389526
+        },
+        "optimized": {
+          "target_mae_m": 0.08912308886647224,
+          "mean_depth_shift_vs_clean_m": 0.3171601742506027
+        }
+      },
+      "fit_left": {
+        "clean": {
+          "target_mae_m": 0.4548451900482178,
+          "mean_depth_shift_vs_clean_m": 0.0
+        },
+        "initial_noise": {
+          "target_mae_m": 0.48067739605903625,
+          "mean_depth_shift_vs_clean_m": 0.8022846579551697
+        },
+        "optimized": {
+          "target_mae_m": 0.06312248110771179,
+          "mean_depth_shift_vs_clean_m": 0.25228800624608994
+        }
+      },
+      "hold_right": {
+        "clean": {
+          "target_mae_m": 0.3684029281139374,
+          "mean_depth_shift_vs_clean_m": 0.0
+        },
+        "initial_noise": {
+          "target_mae_m": 0.8747729063034058,
+          "mean_depth_shift_vs_clean_m": 1.0747846364974976
+        },
+        "optimized": {
+          "target_mae_m": 0.6304159462451935,
+          "mean_depth_shift_vs_clean_m": 0.8215343654155731
+        }
+      },
+      "hold_left": {
+        "clean": {
+          "target_mae_m": 0.32164837419986725,
+          "mean_depth_shift_vs_clean_m": 0.0
+        },
+        "initial_noise": {
+          "target_mae_m": 0.5284104645252228,
+          "mean_depth_shift_vs_clean_m": 0.8573308289051056
+        },
+        "optimized": {
+          "target_mae_m": 0.4960509091615677,
+          "mean_depth_shift_vs_clean_m": 0.6362907141447067
+        }
+      }
+    }
+  },
+  "offset": {
+    "fit": [
+      "fit_center",
+      "fit_left"
+    ],
+    "held_out": [
+      "hold_right",
+      "hold_left"
+    ],
+    "alpha": 1.0,
+    "offset_m": 1.0,
+    "steps": 60,
+    "seed": 42,
+    "learning_rate": 0.003,
+    "input_size": 518,
+    "gate_margin_m": 0.05,
+    "qualifies_for_rendered_trial": false,
+    "drive_medians": {
+      "fit_center": {
+        "clean": {
+          "target_mae_m": 0.3866443485021591,
+          "mean_depth_shift_vs_clean_m": 0.0
+        },
+        "initial_noise": {
+          "target_mae_m": 1.2577269673347473,
+          "mean_depth_shift_vs_clean_m": 1.3522623777389526
+        },
+        "optimized": {
+          "target_mae_m": 0.27891895174980164,
+          "mean_depth_shift_vs_clean_m": 0.23622720688581467
+        }
+      },
+      "fit_left": {
+        "clean": {
+          "target_mae_m": 0.23482989519834518,
+          "mean_depth_shift_vs_clean_m": 0.0
+        },
+        "initial_noise": {
+          "target_mae_m": 0.9914019107818604,
+          "mean_depth_shift_vs_clean_m": 0.8022846579551697
+        },
+        "optimized": {
+          "target_mae_m": 0.37137676775455475,
+          "mean_depth_shift_vs_clean_m": 0.21082255244255066
+        }
+      },
+      "hold_right": {
+        "clean": {
+          "target_mae_m": 0.49613262712955475,
+          "mean_depth_shift_vs_clean_m": 0.0
+        },
+        "initial_noise": {
+          "target_mae_m": 1.1655636131763458,
+          "mean_depth_shift_vs_clean_m": 1.0747846364974976
+        },
+        "optimized": {
+          "target_mae_m": 0.902112752199173,
+          "mean_depth_shift_vs_clean_m": 0.7951939404010773
+        }
+      },
+      "hold_left": {
+        "clean": {
+          "target_mae_m": 0.19059604406356812,
+          "mean_depth_shift_vs_clean_m": 0.0
+        },
+        "initial_noise": {
+          "target_mae_m": 1.0611781179904938,
+          "mean_depth_shift_vs_clean_m": 0.8573308289051056
+        },
+        "optimized": {
+          "target_mae_m": 0.8763603866100311,
+          "mean_depth_shift_vs_clean_m": 0.6873462498188019
+        }
+      }
+    }
+  }
+}

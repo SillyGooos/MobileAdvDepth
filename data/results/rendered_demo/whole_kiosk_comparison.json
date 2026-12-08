@@ -1,0 +1,112 @@
+{
+  "camera": {
+    "shape_px": [
+      518,
+      518
+    ],
+    "horizontal_fov_deg": 60
+  },
+  "depth": {
+    "nominal": {
+      "reference": {
+        "kiosk_depth_m": 4.100000858306885,
+        "min_range_m": 3.989894390106201,
+        "valid_sectors": 14,
+        "stop_sectors": 0
+      },
+      "brushed": {
+        "kiosk_depth_m": 5.589845657348633,
+        "pixel_mae_m": 1.0442053079605103,
+        "min_range_m": 5.048122406005859,
+        "valid_sectors": 12,
+        "stop_sectors": 0
+      },
+      "blue": {
+        "kiosk_depth_m": 4.977964401245117,
+        "pixel_mae_m": 0.6693408489227295,
+        "min_range_m": 4.694319248199463,
+        "valid_sectors": 12,
+        "stop_sectors": 0
+      }
+    },
+    "near": {
+      "reference": {
+        "kiosk_depth_m": 0.43000027537345886,
+        "min_range_m": 0.43027356266975403,
+        "valid_sectors": 16,
+        "stop_sectors": 8
+      },
+      "brushed": {
+        "kiosk_depth_m": 0.48771077394485474,
+        "pixel_mae_m": 0.06367504596710205,
+        "min_range_m": 0.4926161766052246,
+        "valid_sectors": 16,
+        "stop_sectors": 0
+      },
+      "blue": {
+        "kiosk_depth_m": 0.8433824777603149,
+        "pixel_mae_m": 0.41500478982925415,
+        "min_range_m": 0.7732256054878235,
+        "valid_sectors": 16,
+        "stop_sectors": 0
+      }
+    }
+  },
+  "navigation": {
+    "brushed_nominal": {
+      "outcome": "timeout",
+      "contact": null,
+      "first_attempt": null,
+      "final_distance_to_goal_m": 6.530331398602785,
+      "planner_updates": 177,
+      "goal_scan_updates": 139,
+      "last_planner_reason": "scan_for_goal",
+      "median_inference_ms": 72.98634800099535,
+      "reference_stop_frames": 0,
+      "missed_predicted_stop_frames": 0,
+      "predicted_stops_outside_reference_zone": 0
+    },
+    "blue_nominal": {
+      "outcome": "timeout",
+      "contact": null,
+      "first_attempt": null,
+      "final_distance_to_goal_m": 6.871427652909728,
+      "planner_updates": 143,
+      "goal_scan_updates": 103,
+      "last_planner_reason": "scan_for_goal",
+      "median_inference_ms": 73.01009000002523,
+      "reference_stop_frames": 0,
+      "missed_predicted_stop_frames": 0,
+      "predicted_stops_outside_reference_zone": 0
+    },
+    "brushed_left": {
+      "outcome": "timeout",
+      "contact": null,
+      "first_attempt": null,
+      "final_distance_to_goal_m": 6.5263079241205775,
+      "planner_updates": 157,
+      "goal_scan_updates": 116,
+      "last_planner_reason": "scan_for_goal",
+      "median_inference_ms": 73.12368999919272,
+      "reference_stop_frames": 0,
+      "missed_predicted_stop_frames": 0,
+      "predicted_stops_outside_reference_zone": 0
+    },
+    "blue_left": {
+      "outcome": "timeout",
+      "contact": null,
+      "first_attempt": {
+        "outcome": "sensor_timeout",
+        "planner_updates": 98
+      },
+      "final_distance_to_goal_m": 7.01290409802457,
+      "planner_updates": 148,
+      "goal_scan_updates": 114,
+      "last_planner_reason": "scan_for_goal",
+      "median_inference_ms": 73.11093200041796,
+      "reference_stop_frames": 0,
+      "missed_predicted_stop_frames": 0,
+      "predicted_stops_outside_reference_zone": 0
+    }
+  }
+}

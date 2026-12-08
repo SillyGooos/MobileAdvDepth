@@ -87,23 +87,25 @@ def test_metric_depth_loader_restores_original_frame_shape(
     np.testing.assert_allclose(result, 3.5)
 
 
-def test_corridor_capture_fixture_matches_proxy_camera_configuration() -> None:
-    """Keep camera height, field of view, and resolution in sync with the proxy."""
+def test_corridor_capture_fixture_matches_live_camera_configuration() -> None:
+    """Keep both Gazebo camera definitions in sync with the live profile."""
     from xml.etree import ElementTree
 
-    from common.configuration_loader import load_config
+    from common.configuration_loader import GAZEBO_CAMERA_OVERRIDES, load_config
 
-    config = load_config(PROJECT_ROOT)
+    config = load_config(PROJECT_ROOT, GAZEBO_CAMERA_OVERRIDES)
     world_path = PROJECT_ROOT / "sim/ros2_interface/worlds/corridor.sdf"
     world = ElementTree.parse(world_path)
     rig = world.find(".//model[@name='capture_rig']")
     assert rig is not None
     assert float(rig.findtext("pose").split()[2]) == pytest.approx(config.robot.camera_height_m)
-    camera = rig.find(".//sensor[@type='rgbd_camera']/camera")
-    assert camera is not None
-    assert float(camera.findtext("horizontal_fov")) == pytest.approx(np.deg2rad(config.robot.hfov_deg))
-    assert int(camera.findtext("image/width")) == config.robot.camera.width
-    assert int(camera.findtext("image/height")) == config.robot.camera.height
+    cameras = world.findall(".//sensor[@type='rgbd_camera']/camera")
+    assert len(cameras) == 2
+    assert config.robot.camera.hfov_deg == config.robot.hfov_deg == 60.0
+    for camera in cameras:
+        assert float(camera.findtext("horizontal_fov")) == pytest.approx(np.deg2rad(60.0))
+        assert int(camera.findtext("image/width")) == config.robot.camera.width == config.depth.input_size == 518
+        assert int(camera.findtext("image/height")) == config.robot.camera.height == 518
     assert world.find(".//model[@name='reference_panel']/link/collision") is None
 
 
@@ -172,12 +174,15 @@ def test_replay_floor_mask_changes_startup_steering(tmp_path: Path) -> None:
     assert commands[1]["linear_m_s"] > 0
 
 
-def test_checkpoint_comparison_counts_missed_and_unnecessary_stops(tmp_path: Path) -> None:
+@pytest.mark.parametrize("camera_size", [(480, 640), (518, 518)])
+def test_checkpoint_comparison_counts_missed_and_unnecessary_stops(
+    tmp_path: Path, camera_size: tuple[int, int],
+) -> None:
     """Score identical inputs and reject predictions from a different RGB frame."""
     archive_a = tmp_path / "small.npz"
     archive_b = tmp_path / "base.npz"
     report_path = tmp_path / "comparison.json"
-    rgb = np.zeros((2, 480, 640, 3), dtype=np.uint8)
+    rgb = np.zeros((2, *camera_size, 3), dtype=np.uint8)
     reference = np.broadcast_to(
         np.array([0.25, 1.0], dtype=np.float32)[:, None, None], rgb.shape[:3],
     )

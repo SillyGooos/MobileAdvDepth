@@ -1,0 +1,119 @@
+{
+  "model": "lpiccinelli/unidepth-v2-vits14",
+  "upstream_revision": "8d8cfe4c7ee15297099983607febf0d4f32eb3d6",
+  "weights_sha256": "93705cb3295dd7476b44911b8a55f5215bf74e8d5eccd27cecdb1b338270a648",
+  "gray_stop_zone": {
+    "stop_threshold_m": 0.45,
+    "scores": [
+      {
+        "archive": "data/raw/presentation/local_gpu_moving/capture_with_predictions.npz",
+        "frames": 120,
+        "reference_stop_frames": 13,
+        "missed_stop_frames": 13,
+        "stops_outside_reference_zone": 0,
+        "reference_close_sectors": 64,
+        "detected_close_sectors": 0,
+        "paired_sector_mae_m": 0.6766762733459473
+      },
+      {
+        "archive": "data/raw/presentation/unidepth_v2_comparison/gray_predictions.npz",
+        "frames": 120,
+        "reference_stop_frames": 13,
+        "missed_stop_frames": 13,
+        "stops_outside_reference_zone": 0,
+        "reference_close_sectors": 64,
+        "detected_close_sectors": 0,
+        "paired_sector_mae_m": 2.0434420108795166
+      }
+    ]
+  },
+  "colored_stop_zone": {
+    "stop_threshold_m": 0.45,
+    "scores": [
+      {
+        "archive": "data/raw/presentation/colored_spot_moving_01/moving_sample_predictions.npz",
+        "frames": 31,
+        "reference_stop_frames": 0,
+        "missed_stop_frames": 0,
+        "stops_outside_reference_zone": 0,
+        "reference_close_sectors": 0,
+        "detected_close_sectors": 0,
+        "paired_sector_mae_m": 0.7773728370666504
+      },
+      {
+        "archive": "data/raw/presentation/unidepth_v2_comparison/colored_predictions.npz",
+        "frames": 31,
+        "reference_stop_frames": 0,
+        "missed_stop_frames": 0,
+        "stops_outside_reference_zone": 0,
+        "reference_close_sectors": 0,
+        "detected_close_sectors": 0,
+        "paired_sector_mae_m": 1.264886736869812
+      }
+    ]
+  },
+  "gray_timing": {
+    "model": "unidepth_v2_vits14",
+    "device": "cuda",
+    "frames": 120,
+    "first_frame_ms": 1105.773292001686,
+    "median_ms": 75.76018500185455,
+    "p95_ms": 79.15634729870362,
+    "camera_intrinsics": [
+      [
+        457.0073547363281,
+        0.0,
+        319.5
+      ],
+      [
+        0.0,
+        457.0073547363281,
+        239.5
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "colored_timing": {
+    "model": "unidepth_v2_vits14",
+    "device": "cuda",
+    "frames": 31,
+    "first_frame_ms": 916.7982620019757,
+    "median_ms": 75.54606099984085,
+    "p95_ms": 80.49947765066462,
+    "camera_intrinsics": [
+      [
+        457.0073547363281,
+        0.0,
+        319.5
+      ],
+      [
+        0.0,
+        457.0073547363281,
+        239.5
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "pixel_metrics": {
+    "gray": {
+      "valid_pixels": 34721302,
+      "mae_m": 10.442000389099121,
+      "bias_m": 10.42721176147461
+    },
+    "colored": {
+      "valid_pixels": 8882263,
+      "mae_m": 0.6940028667449951,
+      "bias_m": -0.1468309760093689,
+      "frame_224_panel_reference_m": 2.4052929878234863,
+      "frame_224_panel_prediction_m": 5.51104736328125
+    }
+  }
+}

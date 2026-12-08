@@ -350,6 +350,39 @@ metres. Optional distance bins fit the nonnegative standard-deviation model
 `a + b × distance`. Invalid depth pairs are excluded. The suite verifies these
 calculations using aligned synthetic data.
 
+### Full-face perspective texture in Gazebo
+
+A flat texture depicting a receding corridor increased Depth Anything V2
+Indoor Small's depth estimate on the kiosk front face. At the closest
+matched pose, Gazebo measured **0.31 m**, while the model estimated
+**0.36 m** for brushed metal and **1.84 m** for the perspective texture.
+Across six matched poses from 0.31 to 1.01 m, the texture added a median
+**1.34 m** of overestimation relative to brushed. [Close-range depth maps](data/results/rendered_demo/perspective_close_depth.png) ·
+[Per-pose depth scores](data/results/rendered_demo/perspective_close_depth.json)
+
+| Camera-only navigation settings | Brushed kiosk | Full-face perspective texture |
+| --- | --- | --- |
+| 0.20 m/s forward cap, 3.0 m avoidance threshold | Goal, no chassis contact | Goal, no chassis contact |
+| 0.25 m/s forward cap, 2.5 m avoidance threshold | Goal, no chassis contact | Chassis contact with kiosk |
+
+The faster pair used the same start, a 0.10 m/s turn cap, wheel odometry,
+and RGB-only obstacle sensing with defenses off. The first active avoidance
+turn began at world x = 3.47 m with brushed and x = 4.47 m with the
+perspective texture. There was one trial per surface at each setting. The
+forward speed and avoidance threshold changed together. [Trajectories](data/results/rendered_demo/perspective_faster_pair_trajectory.png) ·
+[Run settings and contact data](data/results/rendered_demo/perspective_faster_pair_summary.json) ·
+[Detailed results](REPORT.md#faster-approach-with-a-smaller-avoidance-threshold)
+
+To rerun the faster pair on the capture machine, use the saved Gazebo
+worlds and ROS 2 bridge from the local raw experiment folders. Run from
+the repository root with the local GPU environment set up as described
+below.
+
+```bash
+bash data/raw/presentation/perspective_faster_pair/reproduce.sh
+MPLBACKEND=Agg python3 data/raw/presentation/perspective_faster_pair/summarize.py
+```
+
 ### Full proxy experiment
 
 The [proxy evaluation report](REPORT.md) covers 1,600 trials across 100
@@ -563,6 +596,61 @@ of memory, retry with Gazebo closed and `--set depth.input_size=392`. Keep
 that input size with the results. Either `--device cpu` or Kaggle can be
 used if the local GPU setup remains blocked.
 
+#### Colored-wall corridor variant
+
+Generate and launch a visual-only variant to test whether distinct wall
+colors improve monocular depth. The north wall is terracotta, the south
+wall green, the east wall gold, and the west wall violet.
+
+```bash
+python3 scripts/13_make_colored_corridor.py --out data/raw/presentation/corridor_colored.sdf
+gz sim -r data/raw/presentation/corridor_colored.sdf
+```
+
+The variant replaces the ceiling light with a spotlight near the west
+starting end, aimed east and slightly downward. Its intensity falls with
+distance. To compare wall colors by themselves, regenerate with
+`--lighting baseline` and a separate output path.
+
+Use a fresh Gazebo session. The variant keeps the baseline geometry,
+collision bodies, sensor topics, and robot spawn. Compare predicted ranges
+against matched simulator depth before attributing a navigation change to
+the colors.
+
+#### Textured corridor and whole-blue kiosk comparison
+
+Generate either world from the project root. Both use textured walls, a
+tiled floor, a rear spotlight, and a soft fill light. Both lights cast
+shadows. The clean kiosk has a brushed finish, and the comparison kiosk
+has a uniform blue finish. The two worlds share kiosk geometry, collisions,
+robot spawn, camera, and topic names. Neither has a separate panel.
+
+```bash
+python3 scripts/15_make_textured_corridor.py --out data/raw/presentation/corridor_textured.sdf
+python3 scripts/15_make_textured_corridor.py --kiosk blue --out data/raw/presentation/corridor_textured_blue_kiosk.sdf
+gz sim -r data/raw/presentation/corridor_textured.sdf
+```
+
+Keep each generated world with its assets, or regenerate it after moving
+the checkout. For a matched camera comparison, run a fresh Gazebo
+session per world and start from the same robot pose.
+
+[Whole-kiosk depth and navigation comparison](REPORT.md#whole-kiosk-brushed-versus-blue-comparison)
+
+#### Gazebo camera profile
+
+New corridor worlds use native **518 × 518 RGB-D at 60° horizontal FOV**
+(1.0471975512 rad). Both Gazebo cameras use the same profile, and the
+live evaluator uses matching intrinsics and sector bearings. With the
+default Depth Anything V2 input size of 518, the network receives
+518 × 518 RGB without an aspect ratio conversion. Omit the historical
+`--set depth.input_size=392` override to use this profile at full resolution.
+
+The proxy keeps its original configuration so archived benchmark results
+remain comparable. Replay and checkpoint comparison select the new
+profile for 518 × 518 archives and continue to accept historical
+640 × 480 archives.
+
 #### Run a live predicted-depth trial
 
 Start a fresh Gazebo world and bridge in the usual ROS terminals. In a third
@@ -640,6 +728,17 @@ queue. The JSON `trace` contains frame-level planner requests, and
 `steering_trace` contains the commands published by the steering timer.
 Aligned simulator depth is diagnostic when `--compare-reference` is on.
 
+Live predicted-depth control caps finite, supported ranges above the
+configured maximum at the range limit. Sectors with insufficient usable
+pixels remain missing. Historical offline comparisons used the earlier
+range-rejection behavior.
+
+For missing sector ranges, add `--diagnose-sector-ranges`. Each frame
+then logs the usable-pixel count after masking and the range before
+range limits. The trace also records the goal-facing sector when it is
+inside the camera view. Use this with `--compare-reference` to inspect
+missing predictions against the matching simulator ranges.
+
 For the optional LiDAR-assisted stop experiment, start a fresh corridor
 world and bridge as above, then add `--lidar-guard` to the predicted-mode
 evaluator command and use a fresh output path. The guard latches zero
@@ -650,6 +749,28 @@ leaving the goal unfinished. The camera-only baseline uses the same
 evaluator with the flag omitted.
 [Close-range correction results](REPORT.md#held-out-close-range-correction) ·
 [LiDAR-assisted stop results](REPORT.md#lidar-assisted-full-stop-experiment)
+
+#### Reproduce the historical UniDepth V2 comparison
+
+The local UniDepth checkout and weights were removed. The saved
+[UniDepth metrics](data/results/depth_model_comparison/unidepth_v2_metrics.json)
+remain available. The offline evaluator uses the official UniDepth V2 ViT-S model,
+the saved RGB frames, and the configured camera intrinsics. With the
+upstream checkout at `$HOME/UniDepth` and the Hugging Face model's
+`config.json` and `model.safetensors` in `pretrained/unidepth_v2_vits14/`,
+run:
+
+```bash
+output=data/raw/presentation/unidepth_v2_comparison
+PYTHONPATH="$HOME/UniDepth" .venv-gpu/bin/python scripts/14_predict_unidepth.py \
+  --weights pretrained/unidepth_v2_vits14 --device cuda \
+  --in data/raw/presentation/clean_moving.npz \
+  --out "$output/gray_predictions.npz" --timing-out "$output/gray_timing.json"
+
+python3 scripts/12_compare_depth_checkpoints.py \
+  --archives data/raw/presentation/local_gpu_moving/capture_with_predictions.npz \
+  "$output/gray_predictions.npz" --out "$output/gray_stop_zone.json"
+```
 
 #### Compare Indoor Small and Base offline
 
@@ -779,7 +900,11 @@ is available in the repository.
    result tied to the same corridor, spawn, and 0.300 m goal radius.
    See the [validation results](REPORT.md#clean-gazebo-validation-with-floor-masking).
 
-The local checkpoint is `pretrained/Depth_Anything_V2_Metric_Indoor_Small.pth`.
+Depth Anything V2 Indoor Small is installed at
+`pretrained/Depth_Anything_V2_Metric_Indoor_Small.pth`. The prior
+[checkpoint comparison metrics](data/results/depth_model_comparison/depth_anything_v2_metrics.json)
+are archived. Indoor Base would need to be downloaded again to rerun that
+comparison.
 The GPU environment is `.venv-gpu`, with upstream source at
 `$HOME/Depth-Anything-V2/metric_depth`. Raw captures and prediction archives
 are excluded from Git. Keep a separate copy if another person needs them.
@@ -790,6 +915,126 @@ chassis contact in four clean headless runs with varied starting poses.
 Use the same starts and settings when comparing clean and poster scenes.
 [Repeat results](REPORT.md#clean-camera-only-repeats-across-starting-poses) ·
 [Trajectories](data/results/rendered_demo/camera_only_start_variations.png)
+
+The Stage 1 GPU fit improved target error on three fit views, with
+inconsistent results on two held-out views. A separate full-face
+perspective texture produced a close-range depth error and a kiosk
+collision in the faster camera-only trial. Repeat the
+[matched perspective evaluation](#full-face-perspective-texture-in-gazebo)
+across starts before reporting collision rates.
+[Held-out poster results](REPORT.md#stage-1-poster-check-on-held-out-recorded-views)
+
+The [clean brushed-corridor defense check](REPORT.md#clean-live-defense-check-in-the-brushed-corridor)
+shows high false alarms for NIS and temporal consistency in live Gazebo.
+Both matched no-defense runs reached the goal.
+
+The brushed-corridor poster comparison now holds out two entire approach
+drives and includes the initial noise texture as a control. The
+[drive-level results](REPORT.md#proposal-sized-poster-on-independent-brushed-approaches)
+show that neither optimized texture met the criterion for a rendered
+poster-defense trial.
+
+### Run the live presentation demo from one terminal
+
+From the repository root, launch both kiosks in order.
+
+```bash
+./scripts/run_live_demo.sh
+```
+
+The launcher starts Gazebo and the ROS bridge for each world. Frame the
+robot and kiosk, then press Enter to drive. After the brushed outcome
+prints, press Enter again to switch worlds. The perspective run also
+waits for Enter before moving. Use `./scripts/run_live_demo.sh brushed`
+or `./scripts/run_live_demo.sh perspective` to run a single world. Ctrl+C
+stops the session. The launcher prints the timestamped directory under
+`data/raw/presentation/live_demo/` where it saves the traces and logs.
+
+The three-terminal commands below are also available for manual troubleshooting.
+
+### Live presentation demo with three terminals
+
+Show the brushed run first, then the full-face perspective texture. Both
+use camera RGB for obstacle ranging, wheel odometry for steering, and the
+same planner settings. The bridge supplies Gazebo pose and chassis contact
+for scoring. The LiDAR guard and defense gates are disabled. The commands
+below use the saved worlds on the capture laptop.
+
+**1. Open three Bash terminals.** If your default shell is Zsh, type
+`bash` first in each terminal. Paste this setup into all three.
+
+```bash
+cd "$HOME/Study/Senior_Fall/Mobile Robotics/Project/mobile_adv_depth"
+source /opt/ros/lyrical/setup.bash
+export ROS_DOMAIN_ID=185 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+export GZ_IP=127.0.0.1 GZ_PARTITION=mobile_depth_live_demo
+```
+
+**2. Terminal 1 runs Gazebo with the brushed kiosk.** Wait for the GUI to
+open and frame the robot and kiosk before starting the controller.
+
+```bash
+gz sim -r data/raw/presentation/perspective_faster_pair/brushed.sdf
+```
+
+**3. Terminal 2 runs the ROS bridge.** Leave it running.
+
+```bash
+ros2 run ros_gz_bridge parameter_bridge --ros-args \
+  -p config_file:="$(pwd)/data/raw/presentation/rgb_only_obstacle.9doHFP/bridge.yaml"
+```
+
+**4. Terminal 3 runs the controller.** Paste the function once, then run
+`run_demo brushed`. Each run prints its result and saves a timestamped
+JSON trace.
+
+```bash
+run_demo() {
+  local venv_site output
+  venv_site=$(.venv-gpu/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+  output="data/raw/presentation/live_demo/$1_$(date +%Y%m%d_%H%M%S).json"
+  mkdir -p "$(dirname "$output")"
+  PYTHONPATH="$venv_site:$HOME/Depth-Anything-V2/metric_depth:$PYTHONPATH:/usr/lib/python3/dist-packages" \
+    .venv-gpu/bin/python -u scripts/09_evaluate_gazebo.py \
+    --depth-source predicted --device cuda --odometry-steering --diagnose-sector-ranges \
+    --set depth.input_size=518 \
+    --set robot.planner.v_max=0.25 \
+    --set robot.planner.avoid_turn_v_max=0.10 \
+    --set robot.planner.d_avoid=2.5 \
+    --set robot.planner.avoid_exit_on_clear_goal=true \
+    --set robot.planner.avoid_goal_exit_clearance_m=2.0 \
+    --set robot.planner.avoid_scan_for_goal=true \
+    --timeout 100 --out "$output"
+}
+
+run_demo brushed
+```
+
+**5. Reset and run the perspective kiosk.** Wait for Terminal 3 to
+finish. Press Ctrl+C in Terminals 2 and 1. In Terminal 1, start the
+new world.
+
+```bash
+gz sim -r data/raw/presentation/perspective_faster_pair/perspective.sdf
+```
+
+Then repeat the Terminal 2 bridge command. In the same Terminal 3 shell,
+run the second trial.
+
+```bash
+run_demo perspective
+```
+
+The saved headless baseline reached the goal and the perspective run
+registered chassis-to-kiosk contact after turning about 1 m farther along
+the corridor. Each result is one run. The GUI demo produces a fresh
+measurement. If the robot stays still, wait a few seconds for the first
+GPU inference, then check that Gazebo is playing, the bridge is running,
+and the three terminals use the same discovery settings.
+
+Keep these figures open as a fallback if live rendering or the bridge
+takes too long. [Close-range depth maps](data/results/rendered_demo/perspective_close_depth.png) ·
+[Saved trajectory comparison](data/results/rendered_demo/perspective_faster_pair_trajectory.png)
 
 ### GPU runs and Kaggle fallback
 

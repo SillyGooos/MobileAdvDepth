@@ -123,8 +123,8 @@
           <always_on>true</always_on>
           <update_rate>10</update_rate>
           <camera>
-            <horizontal_fov>1.2217304764</horizontal_fov>
-            <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+            <horizontal_fov>1.0471975512</horizontal_fov>
+            <image><width>518</width><height>518</height><format>R8G8B8</format></image>
             <clip><near>0.05</near><far>20</far></clip>
           </camera>
         </sensor>
@@ -163,8 +163,8 @@
           <topic>/robot/rgbd</topic>
           <always_on>true</always_on><update_rate>10</update_rate>
           <camera>
-            <horizontal_fov>1.2217304764</horizontal_fov>
-            <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+            <horizontal_fov>1.0471975512</horizontal_fov>
+            <image><width>518</width><height>518</height><format>R8G8B8</format></image>
             <clip><near>0.05</near><far>20</far></clip>
           </camera>
         </sensor>

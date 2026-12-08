@@ -1,0 +1,92 @@
+{
+  "Original": {
+    "Brushed": {
+      "outcome": "goal",
+      "first_contact": null,
+      "first_avoidance_turn_world_xy": [
+        3.0482964670032078,
+        2.000000000000015
+      ],
+      "final_world_xy": [
+        11.010828812017616,
+        1.95333347954726
+      ],
+      "final_goal_distance_m": 0.29291251268989815,
+      "forward_speed_cap_m_s": 0.2,
+      "avoid_entry_clearance_m": 3.0,
+      "turn_speed_cap_m_s": 0.1,
+      "observed_max_linear_speed_m_s": 0.2,
+      "lidar_guard": false,
+      "defenses": [],
+      "frames": 114
+    },
+    "Perspective": {
+      "outcome": "goal",
+      "first_contact": null,
+      "first_avoidance_turn_world_xy": [
+        3.4585663296219744,
+        1.999999999987348
+      ],
+      "final_world_xy": [
+        11.032761354810214,
+        1.9083204243063434
+      ],
+      "final_goal_distance_m": 0.28252723423104126,
+      "forward_speed_cap_m_s": 0.2,
+      "avoid_entry_clearance_m": 3.0,
+      "turn_speed_cap_m_s": 0.1,
+      "observed_max_linear_speed_m_s": 0.2,
+      "lidar_guard": false,
+      "defenses": [],
+      "frames": 160
+    }
+  },
+  "Faster": {
+    "Brushed": {
+      "outcome": "goal",
+      "first_contact": null,
+      "first_avoidance_turn_world_xy": [
+        3.466114622181039,
+        2.000000000000015
+      ],
+      "final_world_xy": [
+        11.07168730163154,
+        2.1897208344571455
+      ],
+      "final_goal_distance_m": 0.2968512813908731,
+      "forward_speed_cap_m_s": 0.25,
+      "avoid_entry_clearance_m": 2.5,
+      "turn_speed_cap_m_s": 0.1,
+      "observed_max_linear_speed_m_s": 0.25,
+      "lidar_guard": false,
+      "defenses": [],
+      "frames": 159
+    },
+    "Perspective": {
+      "outcome": "collision",
+      "first_contact": {
+        "timestamp_s": 22.104,
+        "collision_names": [
+          "mobile_adv_depth_robot::base_link::chassis",
+          "kiosk::body::collision"
+        ]
+      },
+      "first_avoidance_turn_world_xy": [
+        4.467761845440777,
+        2.0000000000508225
+      ],
+      "final_world_xy": [
+        4.814914904517627,
+        1.8329840455156279
+      ],
+      "final_goal_distance_m": 6.487235391497672,
+      "forward_speed_cap_m_s": 0.25,
+      "avoid_entry_clearance_m": 2.5,
+      "turn_speed_cap_m_s": 0.1,
+      "observed_max_linear_speed_m_s": 0.25,
+      "lidar_guard": false,
+      "defenses": [],
+      "frames": 55
+    }
+  }
+}

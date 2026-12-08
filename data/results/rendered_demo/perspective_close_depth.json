@@ -1,0 +1,122 @@
+{
+  "scores": {
+    "Brushed kiosk": [
+      {
+        "reference_m": 1.008358120918274,
+        "predicted_m": 1.0236483812332153,
+        "error_m": 0.015290260314941406,
+        "face_pixels": 180264
+      },
+      {
+        "reference_m": 0.8093239665031433,
+        "predicted_m": 0.5559751391410828,
+        "error_m": -0.25334882736206055,
+        "face_pixels": 223776
+      },
+      {
+        "reference_m": 0.6109052300453186,
+        "predicted_m": 0.5906546711921692,
+        "error_m": -0.020250558853149414,
+        "face_pixels": 268324
+      },
+      {
+        "reference_m": 0.4598977267742157,
+        "predicted_m": 0.4765549600124359,
+        "error_m": 0.016657233238220215,
+        "face_pixels": 268324
+      },
+      {
+        "reference_m": 0.3597213625907898,
+        "predicted_m": 0.37128371000289917,
+        "error_m": 0.011562347412109375,
+        "face_pixels": 268324
+      },
+      {
+        "reference_m": 0.30905401706695557,
+        "predicted_m": 0.36013132333755493,
+        "error_m": 0.051077306270599365,
+        "face_pixels": 268324
+      }
+    ],
+    "Full perspective texture": [
+      {
+        "reference_m": 1.009125828742981,
+        "predicted_m": 2.3222315311431885,
+        "error_m": 1.3131057024002075,
+        "face_pixels": 179228
+      },
+      {
+        "reference_m": 0.811008095741272,
+        "predicted_m": 1.9449502229690552,
+        "error_m": 1.1339421272277832,
+        "face_pixels": 223776
+      },
+      {
+        "reference_m": 0.6099847555160522,
+        "predicted_m": 1.661302089691162,
+        "error_m": 1.0513173341751099,
+        "face_pixels": 268324
+      },
+      {
+        "reference_m": 0.45875707268714905,
+        "predicted_m": 1.659048080444336,
+        "error_m": 1.200291007757187,
+        "face_pixels": 268324
+      },
+      {
+        "reference_m": 0.3593546748161316,
+        "predicted_m": 1.7651089429855347,
+        "error_m": 1.405754268169403,
+        "face_pixels": 268324
+      },
+      {
+        "reference_m": 0.3085704445838928,
+        "predicted_m": 1.8373024463653564,
+        "error_m": 1.5287320017814636,
+        "face_pixels": 268324
+      }
+    ]
+  },
+  "summaries": {
+    "Brushed kiosk": {
+      "median_signed_error_m": 0.01342630386352539,
+      "mean_absolute_frame_error_m": 0.06136442224184672,
+      "median_added_error_m": 0.0,
+      "added_error_range_m": [
+        0.0,
+        0.0
+      ],
+      "views_with_increased_error": 0,
+      "views": 6,
+      "paired_added_errors_m": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Full perspective texture": {
+      "median_signed_error_m": 1.2566983550786972,
+      "mean_absolute_frame_error_m": 1.2721904069185257,
+      "median_added_error_m": 1.342553198337555,
+      "added_error_range_m": [
+        1.0715678930282593,
+        1.4776546955108643
+      ],
+      "views_with_increased_error": 6,
+      "views": 6,
+      "paired_added_errors_m": [
+        1.2978154420852661,
+        1.3872909545898438,
+        1.0715678930282593,
+        1.1836337745189667,
+        1.3941919207572937,
+        1.4776546955108643
+      ]
+    }
+  },
+  "figure_index": 5,
+  "figure_selection": "closest"
+}

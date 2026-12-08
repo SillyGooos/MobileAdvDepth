@@ -33,6 +33,16 @@ class ConfigError(RuntimeError):
 # --------------------------------------------------------------------------- #
 # Nested config dataclasses
 # --------------------------------------------------------------------------- #
+GAZEBO_CAMERA_SIZE_PX = 518
+GAZEBO_CAMERA_HFOV_DEG = 60.0
+GAZEBO_CAMERA_OVERRIDES = {
+    "robot.hfov_deg": GAZEBO_CAMERA_HFOV_DEG,
+    "robot.camera.hfov_deg": GAZEBO_CAMERA_HFOV_DEG,
+    "robot.camera.width": GAZEBO_CAMERA_SIZE_PX,
+    "robot.camera.height": GAZEBO_CAMERA_SIZE_PX,
+}
+
+
 @dataclass(frozen=True)
 class CameraConfig:
     width: int = 640

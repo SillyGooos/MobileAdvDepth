@@ -1,0 +1,7 @@
+start,defense,outcome,chassis_contact,first_attempt_outcome,first_attempt_frames,first_attempt_flagged_frames,first_attempt_safe_stop_frames,final_goal_distance_m,frames,flagged_frames,flagged_frame_fraction,safe_stop_frames,ever_safe_stop,min_scan_m
+nominal,none,goal,False,,,,,0.29291251268989815,114,0,0.0,0,False,0.5305842757225037
+nominal,nis,timeout,False,,,,,9.024811231458381,160,152,0.95,148,True,2.000121831893921
+nominal,temporal,timeout,False,,,,,2.4464885086708152,220,119,0.5409090909090909,112,True,0.7120725512504578
+left,none,goal,False,,,,,0.28850637771429627,108,0,0.0,0,False,0.6750065088272095
+left,nis,sensor_timeout,False,sensor_timeout,119,113,109,9.472432250306602,49,43,0.8775510204081632,39,True,1.8000737428665161
+left,temporal,timeout,False,,,,,3.1658500211361784,185,90,0.4864864864864865,90,True,0.6953700184822083

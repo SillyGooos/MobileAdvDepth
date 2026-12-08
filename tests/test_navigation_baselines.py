@@ -108,3 +108,45 @@ def test_floor_mask_keeps_obstacle_pixels_below_horizon() -> None:
     assert valid.all()
     assert masked[0] == 8.0
     assert masked[sectors.count // 2] == 1.0
+
+
+def test_sector_diagnostics_distinguish_missing_pixels_from_out_of_range() -> None:
+    """Record why missing sectors were rejected without changing extraction."""
+    cfg = load_config(PROJECT_ROOT)
+    intrinsics = cfg.robot.intrinsics()
+    sectors = cfg.sector_table
+    depth = np.full((intrinsics.height, intrinsics.width), 9.0)
+    start, end = sectors.bounds[0]
+    depth[:, start:end] = np.nan
+    diagnostics = {}
+    ranges, valid = extract_ranges(
+        depth, intrinsics, sectors, diagnostics=diagnostics,
+        camera_height_m=cfg.robot.camera_height_m, max_range=8.0,
+    )
+    assert diagnostics["usable_pixels"][0] == 0
+    assert diagnostics["range_before_limits_m"][0] is None
+    assert diagnostics["usable_pixels"][1] > 20
+    assert diagnostics["range_before_limits_m"][1] > 8.0
+    assert not valid.any()
+    assert np.isnan(ranges).all()
+
+
+def test_capping_far_predictions_preserves_missing_and_near_ranges() -> None:
+    """Cap only finite, supported predictions beyond the configured limit."""
+    cfg = load_config(PROJECT_ROOT)
+    intrinsics = cfg.robot.intrinsics()
+    sectors = cfg.sector_table
+    depth = np.full((intrinsics.height, intrinsics.width), 9.0)
+    for index, value in enumerate((np.nan, 0.25, 0.01)):
+        start, end = sectors.bounds[index]
+        depth[:, start:end] = value
+    diagnostics = {}
+    ranges, valid = extract_ranges(
+        depth, intrinsics, sectors, camera_height_m=cfg.robot.camera_height_m,
+        max_range=8.0, cap_far_ranges=True, diagnostics=diagnostics,
+    )
+    assert not valid[0] and np.isnan(ranges[0])
+    assert valid[1] and ranges[1] < cfg.robot.planner.d_hard_stop
+    assert not valid[2] and np.isnan(ranges[2])
+    assert valid[3] and ranges[3] == 8.0
+    assert diagnostics["range_before_limits_m"][3] > 8.0

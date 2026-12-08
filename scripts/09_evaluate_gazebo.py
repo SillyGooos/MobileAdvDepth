@@ -48,6 +48,8 @@ def main() -> int:
         "--compare-reference", action="store_true",
         help="log aligned simulator depth as a diagnostic in predicted mode",
     )
+    parser.add_argument("--diagnose-sector-ranges", action="store_true",
+                        help="log usable pixel counts and ranges before the range limits")
     parser.add_argument("--odometry-steering", action="store_true",
                         help="track avoidance headings independently of RGB inference")
     parser.add_argument("--lidar-guard", action="store_true",
@@ -76,7 +78,7 @@ def main() -> int:
     except ImportError as error:
         parser.error(f"ROS 2 evaluation dependencies unavailable: {error}")
 
-    config = load(args)
+    config = load(args, gazebo_camera=True)
     intrinsics = config.robot.intrinsics()
     pipeline = Pipeline(config, tuple(args.defenses), stop_at_estimated_goal=False)
     depth_model = None
@@ -156,11 +158,16 @@ def main() -> int:
             raise ValueError(f"unsupported depth encoding: {image.encoding}")
         return depth_m
 
-    def extract_sector_ranges(depth_m: np.ndarray, mask_floor: bool) -> tuple[np.ndarray, np.ndarray]:
+    def extract_sector_ranges(
+        depth_m: np.ndarray, mask_floor: bool,
+        diagnostics: dict[str, list[int | float | None]] | None = None,
+        *, predicted: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Apply the evaluator intrinsics and optionally discard floor points."""
         return extract_ranges(
             depth_m, intrinsics, config.sector_table, max_range=config.robot.max_range,
             camera_height_m=config.robot.camera_height_m if mask_floor else None,
+            diagnostics=diagnostics, cap_far_ranges=predicted,
         )
 
     def encode_ranges(ranges: np.ndarray, valid: np.ndarray) -> list[float | None]:
@@ -247,7 +254,10 @@ def main() -> int:
         yaw_delta = wrap_angle(pose.theta - previous.theta)
         heading = previous.theta + yaw_delta / 2
         travel = (pose.x - previous.x) * cos(heading) + (pose.y - previous.y) * sin(heading)
-        ranges, valid = extract_sector_ranges(depth, not args.include_floor)
+        range_diagnostics = {} if args.diagnose_sector_ranges else None
+        ranges, valid = extract_sector_ranges(
+            depth, not args.include_floor, range_diagnostics, predicted=depth_model is not None,
+        )
         output = pipeline.step(Observation(ranges, valid, stamp=stamp), pose, odom_goal,
                                travel, yaw_delta, depth=depth)
         requested_command = output.command
@@ -285,10 +295,23 @@ def main() -> int:
             "avoidance_turn_active": requested_command.avoidance_turn_active,
             "odom_timestamp_s": timestamp(odom),
             "odom_yaw_rad": pose.theta,
+            "prediction_motion": {"travel_m": travel, "yaw_delta_rad": yaw_delta},
             "odom_angular_rad_s": float(odom.twist.twist.angular.z),
             "safe_stop": bool(output.safe_stop), "reason": guarded_command.reason,
+            "flagged_sectors": np.flatnonzero(output.defense.flags).tolist(),
+            "excluded_sectors": np.flatnonzero(output.defense.exclude).tolist(),
             "requested_linear_m_s": requested_command.v,
         }
+        if range_diagnostics is not None:
+            goal_bearing_rad = atan2(odom_goal[1] - pose.y, odom_goal[0] - pose.x)
+            goal_ray_rad = -wrap_angle(goal_bearing_rad - pose.theta)
+            bearings = config.sector_table.bearings
+            goal_sector = (int(np.argmin(np.abs(bearings - goal_ray_rad)))
+                           if bearings.min() <= goal_ray_rad <= bearings.max() else None)
+            row["sector_diagnostics"] = {
+                **range_diagnostics, "goal_sector": goal_sector,
+                "max_range_m": config.robot.max_range,
+            }
         if reference_image is not None:
             reference_depth = decode_reference_depth(reference_image)
             row["matched_depth"] = {
@@ -297,10 +320,10 @@ def main() -> int:
                 "reference_masked_m": encode_ranges(*extract_sector_ranges(reference_depth, True)),
                 "predicted_unmasked_m": (
                     row["range_by_sector_m"] if args.include_floor
-                    else encode_ranges(*extract_sector_ranges(depth, False))
+                    else encode_ranges(*extract_sector_ranges(depth, False, predicted=True))
                 ),
                 "predicted_masked_m": (
-                    encode_ranges(*extract_sector_ranges(depth, True)) if args.include_floor
+                    encode_ranges(*extract_sector_ranges(depth, True, predicted=True)) if args.include_floor
                     else row["range_by_sector_m"]
                 ),
             }
@@ -354,14 +377,19 @@ def main() -> int:
         "odometry_steering": args.odometry_steering,
         "steering_trace": steering_trace,
         "floor_mask": not args.include_floor,
+        "diagnose_sector_ranges": args.diagnose_sector_ranges,
         "first_contact": first_contact,
         "depth_source": args.depth_source,
+        "cap_far_predicted_ranges": depth_model is not None,
         "compare_reference": args.compare_reference,
         "speed_cap_m_s": config.robot.planner.v_max,
         "avoid_entry_clearance_m": config.robot.planner.d_avoid,
         "avoid_goal_exit_clearance_m": config.robot.planner.avoid_goal_exit_clearance_m,
         "avoid_turn_speed_cap_m_s": config.robot.planner.avoid_turn_v_max,
         "inference_device": inference_device,
+        "camera_width_px": intrinsics.width,
+        "camera_height_px": intrinsics.height,
+        "camera_hfov_deg": config.robot.camera.hfov_deg,
         "inference_resolution_setting_px": config.depth.input_size if depth_model is not None else None,
         "inference_ms": ({
             "frames": len(inference_times),

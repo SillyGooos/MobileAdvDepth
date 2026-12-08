@@ -3,7 +3,7 @@ model_name: depth_anything_v2
 encoder: vits                      # vits | vitb | vitl
 checkpoint: pretrained/Depth_Anything_V2_Metric_Indoor_Small.pth
 hub_repo: depth-anything/Depth-Anything-V2-Metric-Indoor-Small
-input_size: 518                    # long side at inference (multiple of 14)
+input_size: 518                    # short-side target, exact on native 518 × 518 captures
 min_depth: 0.1
 max_depth: 20.0
 precision: fp32

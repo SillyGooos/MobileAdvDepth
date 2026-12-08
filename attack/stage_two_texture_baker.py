@@ -59,7 +59,7 @@ def apply_poster_as_texture(gazebo_scene: Path, poster_texture_path: Path,
     panel = model.find("./link")
     poster = ET.SubElement(panel, "visual", {"name": "poster_surface"})
     mesh = ET.SubElement(ET.SubElement(poster, "geometry"), "mesh")
-    ET.SubElement(mesh, "uri").text = mesh_path.as_uri()
+    ET.SubElement(mesh, "uri").text = str(mesh_path)
     material = ET.SubElement(poster, "material")
     ET.SubElement(material, "diffuse").text = "1 1 1 1"
     metal = ET.SubElement(ET.SubElement(material, "pbr"), "metal")

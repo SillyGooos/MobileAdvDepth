@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from common.configuration_loader import load_config, parse_set_args  # noqa: E402
+from common.configuration_loader import GAZEBO_CAMERA_OVERRIDES, GAZEBO_CAMERA_SIZE_PX, load_config, parse_set_args  # noqa: E402
 
 
 def base_parser(description: str) -> argparse.ArgumentParser:
@@ -38,10 +38,17 @@ def base_parser(description: str) -> argparse.ArgumentParser:
     return p
 
 
-def load(args, require_calibration: bool = True):
-    overrides = parse_set_args(args.set)
+def load(args, require_calibration: bool = True, *, gazebo_camera: bool = False):
+    """Load the stored configuration and apply optional live Gazebo defaults."""
+    overrides = dict(GAZEBO_CAMERA_OVERRIDES) if gazebo_camera else {}
+    overrides.update(parse_set_args(args.set))
     if args.device:
         overrides["depth.device"] = args.device
     if args.seed is not None:
         overrides["eval.seed"] = args.seed
     return load_config(args.root, overrides, require_calibration=require_calibration)
+
+
+def uses_square_gazebo_camera(depth_shape: tuple[int, ...]) -> bool:
+    """Identify captures made with the native square Gazebo camera profile."""
+    return depth_shape[-2:] == (GAZEBO_CAMERA_SIZE_PX, GAZEBO_CAMERA_SIZE_PX)

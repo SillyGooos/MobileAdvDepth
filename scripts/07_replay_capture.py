@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from shared_cli_helpers import base_parser, load
+from shared_cli_helpers import base_parser, load, uses_square_gazebo_camera
 
 from common.execution_runtime_helpers import write_jsonl
 from common.shared_data_contracts import Observation, Pose
@@ -34,14 +34,13 @@ def main() -> int:
     args = parser.parse_args()
     if not np.all(np.isfinite(args.goal)):
         parser.error("goal coordinates must be finite")
-    config = load(args)
-    pipeline = Pipeline(config, tuple(args.defenses))
-    intrinsics, sectors = config.robot.intrinsics(), config.sector_table
     try:
         with np.load(args.capture, allow_pickle=False) as archive:
             poses = archive["odom_pose"]
             stamps = archive["timestamp_s"]
             depth_frames = archive[args.depth_key]
+        config = load(args, gazebo_camera=uses_square_gazebo_camera(depth_frames.shape))
+        intrinsics, sectors = config.robot.intrinsics(), config.sector_table
         if (depth_frames.ndim != 3 or depth_frames.shape[1:] != (intrinsics.height, intrinsics.width)
                 or stamps.ndim != 1 or not len(stamps) or len(stamps) != len(depth_frames)
                 or poses.shape != (len(stamps), 3) or not np.all(np.isfinite(poses))
@@ -50,6 +49,7 @@ def main() -> int:
     except (KeyError, OSError, ValueError) as error:
         parser.error(str(error))
 
+    pipeline = Pipeline(config, tuple(args.defenses))
     trace = []
     previous_pose = Pose(*poses[0])
     for stamp, pose_row, depth in zip(stamps, poses, depth_frames, strict=True):

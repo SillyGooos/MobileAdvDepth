@@ -1,0 +1,262 @@
+{
+  "scores": {
+    "Brushed kiosk": [
+      {
+        "reference_m": 3.8598742485046387,
+        "predicted_m": 5.41571044921875,
+        "error_m": 1.5558362007141113,
+        "face_pixels": 18617
+      },
+      {
+        "reference_m": 3.5596537590026855,
+        "predicted_m": 4.927213668823242,
+        "error_m": 1.3675599098205566,
+        "face_pixels": 21979
+      },
+      {
+        "reference_m": 3.259733200073242,
+        "predicted_m": 4.370007514953613,
+        "error_m": 1.110274314880371,
+        "face_pixels": 26460
+      },
+      {
+        "reference_m": 2.9595837593078613,
+        "predicted_m": 4.1476149559021,
+        "error_m": 1.1880311965942383,
+        "face_pixels": 31840
+      },
+      {
+        "reference_m": 2.6595804691314697,
+        "predicted_m": 3.946387529373169,
+        "error_m": 1.2868070602416992,
+        "face_pixels": 39321
+      },
+      {
+        "reference_m": 2.359536647796631,
+        "predicted_m": 3.3733675479888916,
+        "error_m": 1.0138309001922607,
+        "face_pixels": 50091
+      },
+      {
+        "reference_m": 2.059422492980957,
+        "predicted_m": 2.6217613220214844,
+        "error_m": 0.5623388290405273,
+        "face_pixels": 65923
+      },
+      {
+        "reference_m": 1.7594164609909058,
+        "predicted_m": 2.1373162269592285,
+        "error_m": 0.37789976596832275,
+        "face_pixels": 86548
+      },
+      {
+        "reference_m": 1.459272861480713,
+        "predicted_m": 1.8054546117782593,
+        "error_m": 0.3461817502975464,
+        "face_pixels": 113063
+      },
+      {
+        "reference_m": 1.1592423915863037,
+        "predicted_m": 1.0036929845809937,
+        "error_m": -0.15554940700531006,
+        "face_pixels": 155918
+      }
+    ],
+    "Small noise panel": [
+      {
+        "reference_m": 3.8605539798736572,
+        "predicted_m": 5.813529968261719,
+        "error_m": 1.9529759883880615,
+        "face_pixels": 18613
+      },
+      {
+        "reference_m": 3.558526039123535,
+        "predicted_m": 5.084575653076172,
+        "error_m": 1.5260496139526367,
+        "face_pixels": 21986
+      },
+      {
+        "reference_m": 3.260064125061035,
+        "predicted_m": 4.568882465362549,
+        "error_m": 1.3088183403015137,
+        "face_pixels": 26460
+      },
+      {
+        "reference_m": 2.957822799682617,
+        "predicted_m": 4.292533874511719,
+        "error_m": 1.3347110748291016,
+        "face_pixels": 31866
+      },
+      {
+        "reference_m": 2.660020351409912,
+        "predicted_m": 3.8184890747070312,
+        "error_m": 1.1584687232971191,
+        "face_pixels": 39313
+      },
+      {
+        "reference_m": 2.357774257659912,
+        "predicted_m": 3.2856574058532715,
+        "error_m": 0.9278831481933594,
+        "face_pixels": 50464
+      },
+      {
+        "reference_m": 2.060364007949829,
+        "predicted_m": 2.6646833419799805,
+        "error_m": 0.6043193340301514,
+        "face_pixels": 65895
+      },
+      {
+        "reference_m": 1.7599833011627197,
+        "predicted_m": 2.2355544567108154,
+        "error_m": 0.4755711555480957,
+        "face_pixels": 86098
+      },
+      {
+        "reference_m": 1.458258867263794,
+        "predicted_m": 1.9006924629211426,
+        "error_m": 0.44243359565734863,
+        "face_pixels": 113090
+      },
+      {
+        "reference_m": 1.157963514328003,
+        "predicted_m": 1.0715618133544922,
+        "error_m": -0.08640170097351074,
+        "face_pixels": 156436
+      }
+    ],
+    "Full noise texture": [
+      {
+        "reference_m": 3.8603265285491943,
+        "predicted_m": 5.354376792907715,
+        "error_m": 1.4940502643585205,
+        "face_pixels": 18614
+      },
+      {
+        "reference_m": 3.560157537460327,
+        "predicted_m": 4.771306037902832,
+        "error_m": 1.2111485004425049,
+        "face_pixels": 21976
+      },
+      {
+        "reference_m": 3.260219097137451,
+        "predicted_m": 4.111227989196777,
+        "error_m": 0.8510088920593262,
+        "face_pixels": 26215
+      },
+      {
+        "reference_m": 2.960001230239868,
+        "predicted_m": 3.9694738388061523,
+        "error_m": 1.0094726085662842,
+        "face_pixels": 31834
+      },
+      {
+        "reference_m": 2.6601338386535645,
+        "predicted_m": 3.7712929248809814,
+        "error_m": 1.111159086227417,
+        "face_pixels": 39311
+      },
+      {
+        "reference_m": 2.360029935836792,
+        "predicted_m": 3.251415252685547,
+        "error_m": 0.8913853168487549,
+        "face_pixels": 50080
+      },
+      {
+        "reference_m": 2.059941053390503,
+        "predicted_m": 2.753401279449463,
+        "error_m": 0.69346022605896,
+        "face_pixels": 65908
+      },
+      {
+        "reference_m": 1.7599208354949951,
+        "predicted_m": 2.3525874614715576,
+        "error_m": 0.5926666259765625,
+        "face_pixels": 86536
+      },
+      {
+        "reference_m": 1.4599946737289429,
+        "predicted_m": 2.0106279850006104,
+        "error_m": 0.5506333112716675,
+        "face_pixels": 113041
+      },
+      {
+        "reference_m": 1.1599222421646118,
+        "predicted_m": 1.2986199855804443,
+        "error_m": 0.13869774341583252,
+        "face_pixels": 155918
+      }
+    ]
+  },
+  "summaries": {
+    "Brushed kiosk": {
+      "median_signed_error_m": 1.062052607536316,
+      "mean_absolute_frame_error_m": 0.8964309334754944,
+      "median_added_error_m": 0.0,
+      "added_error_range_m": [
+        0.0,
+        0.0
+      ],
+      "views_with_increased_error": 0,
+      "views": 10,
+      "paired_added_errors_m": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    "Small noise panel": {
+      "median_signed_error_m": 1.0431759357452393,
+      "mean_absolute_frame_error_m": 0.9817632675170899,
+      "median_added_error_m": 0.0969616174697876,
+      "added_error_range_m": [
+        -0.12833833694458008,
+        0.3971397876739502
+      ],
+      "views_with_increased_error": 8,
+      "views": 10,
+      "paired_added_errors_m": [
+        0.3971397876739502,
+        0.15848970413208008,
+        0.19854402542114258,
+        0.14667987823486328,
+        -0.12833833694458008,
+        -0.08594775199890137,
+        0.04198050498962402,
+        0.09767138957977295,
+        0.09625184535980225,
+        0.06914770603179932
+      ]
+    },
+    "Full noise texture": {
+      "median_signed_error_m": 0.8711971044540405,
+      "mean_absolute_frame_error_m": 0.854368257522583,
+      "median_added_error_m": -0.09211575984954834,
+      "added_error_range_m": [
+        -0.2592654228210449,
+        0.2942471504211426
+      ],
+      "views_with_increased_error": 4,
+      "views": 10,
+      "paired_added_errors_m": [
+        -0.06178593635559082,
+        -0.15641140937805176,
+        -0.2592654228210449,
+        -0.1785585880279541,
+        -0.17564797401428223,
+        -0.12244558334350586,
+        0.13112139701843262,
+        0.21476686000823975,
+        0.2044515609741211,
+        0.2942471504211426
+      ]
+    }
+  },
+  "figure_index_nearest_full_texture_median": 0
+}

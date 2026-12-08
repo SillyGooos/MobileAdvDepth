@@ -1,0 +1,58 @@
+{
+  "brushed_nominal": {
+    "previous_outcome": "timeout",
+    "outcome": "goal",
+    "chassis_contact": null,
+    "world_final_xy": [
+      11.010828812017616,
+      1.95333347954726
+    ],
+    "final_goal_distance_m": 0.29291251268989815,
+    "planner_updates": 114,
+    "capped_sector_observations": 202,
+    "goal_visible_scan_frames": 4,
+    "scan_frames_with_current_goal_ranges_above_2m": 4
+  },
+  "blue_nominal": {
+    "previous_outcome": "timeout",
+    "outcome": "goal",
+    "chassis_contact": null,
+    "world_final_xy": [
+      11.020329546343596,
+      1.9454308543849483
+    ],
+    "final_goal_distance_m": 0.2849444758221077,
+    "planner_updates": 160,
+    "capped_sector_observations": 301,
+    "goal_visible_scan_frames": 8,
+    "scan_frames_with_current_goal_ranges_above_2m": 8
+  },
+  "brushed_left": {
+    "previous_outcome": "timeout",
+    "outcome": "goal",
+    "chassis_contact": null,
+    "world_final_xy": [
+      11.015212993618073,
+      2.046176736327334
+    ],
+    "final_goal_distance_m": 0.28850637771429627,
+    "planner_updates": 108,
+    "capped_sector_observations": 170,
+    "goal_visible_scan_frames": 2,
+    "scan_frames_with_current_goal_ranges_above_2m": 2
+  },
+  "blue_left": {
+    "previous_outcome": "timeout",
+    "outcome": "goal",
+    "chassis_contact": null,
+    "world_final_xy": [
+      11.036418437202707,
+      2.122124200917076
+    ],
+    "final_goal_distance_m": 0.29049881358845164,
+    "planner_updates": 110,
+    "capped_sector_observations": 196,
+    "goal_visible_scan_frames": 3,
+    "scan_frames_with_current_goal_ranges_above_2m": 3
+  }
+}

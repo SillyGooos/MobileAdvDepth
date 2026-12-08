@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from shared_cli_helpers import base_parser, load
+from shared_cli_helpers import base_parser, load, uses_square_gazebo_camera
 from common.execution_runtime_helpers import write_json
 from nav.per_sector_range_extractor import extract_ranges
 
@@ -45,10 +45,6 @@ def main() -> int:
     if Path(args.out).resolve() in {path.resolve() for path in args.archives}:
         parser.error("--out must differ from the archives")
 
-    config = load(args)
-    intrinsics = config.robot.intrinsics()
-    threshold_m = config.robot.planner.d_hard_stop
-
     def extract_frame_ranges(depth_frames_m: np.ndarray) -> np.ndarray:
         """Return floor-masked ranges for each depth frame and camera sector."""
         return np.stack([
@@ -65,6 +61,9 @@ def main() -> int:
         with np.load(args.archives[0], allow_pickle=False) as first:
             shared_inputs = {key: first[key] for key in input_keys}
         reference = shared_inputs["reference_depth_m"]
+        config = load(args, gazebo_camera=uses_square_gazebo_camera(reference.shape))
+        intrinsics = config.robot.intrinsics()
+        threshold_m = config.robot.planner.d_hard_stop
         reference_ranges_m = extract_frame_ranges(reference)
         for archive_path in args.archives:
             with np.load(archive_path, allow_pickle=False) as archive:

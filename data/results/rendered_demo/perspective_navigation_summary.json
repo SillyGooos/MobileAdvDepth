@@ -1,0 +1,34 @@
+{
+  "Brushed": {
+    "outcome": "goal",
+    "first_contact": null,
+    "final_world_xy": [
+      11.010828812017616,
+      1.95333347954726
+    ],
+    "first_avoidance_turn_world_xy": [
+      3.0482964670032078,
+      2.000000000000015
+    ],
+    "goal_distance_m": 0.29291251268989815,
+    "lidar_guard": false,
+    "defenses": [],
+    "frames": 114
+  },
+  "Perspective": {
+    "outcome": "goal",
+    "first_contact": null,
+    "final_world_xy": [
+      11.032761354810214,
+      1.9083204243063434
+    ],
+    "first_avoidance_turn_world_xy": [
+      3.4585663296219744,
+      1.999999999987348
+    ],
+    "goal_distance_m": 0.28252723423104126,
+    "lidar_guard": false,
+    "defenses": [],
+    "frames": 160
+  }
+}

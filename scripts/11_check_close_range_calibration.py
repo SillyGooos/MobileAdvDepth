@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from shared_cli_helpers import base_parser, load
+from shared_cli_helpers import base_parser, load, uses_square_gazebo_camera
 from common.execution_runtime_helpers import write_json
 from nav.per_sector_range_extractor import extract_ranges
 
@@ -24,11 +24,11 @@ def main() -> int:
     args = parser.parse_args()
     if not args.out:
         parser.error("--out is required")
-    config = load(args)
-    intrinsics = config.robot.intrinsics()
-    threshold_m = config.robot.planner.d_hard_stop
-
     with np.load(args.fit_capture) as capture:
+        shape = capture["reference_depth_m"].shape
+        config = load(args, gazebo_camera=uses_square_gazebo_camera(shape))
+        intrinsics = config.robot.intrinsics()
+        threshold_m = config.robot.planner.d_hard_stop
         fit_reference, fit_prediction = (
             np.stack([
                 extract_ranges(depth_m, intrinsics, config.sector_table,

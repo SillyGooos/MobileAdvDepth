@@ -70,6 +70,10 @@ shows what happened when commands actually moved the simulated robot.
 | Does a simple depth correction transfer? | Fit a 0.320 m subtraction on the moving capture and score two separate runs | Paired-sector MAE fell in both runs. The corrected values still missed all 14 stop-zone frames |
 | Can an independent scan prevent those contacts? | Repeat at both speed caps with a latched LiDAR stop | Both runs stopped without contact and timed out before the goal |
 | Does the goal scan recover from the kiosk detour? | Four camera-only Gazebo runs at fixed settings with varied starts | All four reached the goal without recorded chassis contact |
+| Do the individual defenses preserve clean progress in Gazebo? | NIS and temporal consistency at the same two brushed-kiosk starts | Both undefended trials reached the goal. NIS flagged 88–95% and temporal flagged 49–54% of recorded clean frames. Both left-offset NIS attempts lost synchronization after frequent safe stops |
+| Does the fitted poster transfer across independent approaches? | Real-checkpoint scale and offset fits on two drives and validation on two other drives | Both textures shifted held-out predictions farther than clean RGB. Initial noise shifted them farther still, and neither fit improved held-out target error over clean |
+| Can kiosk appearance alone create a larger depth error? | Gazebo-rendered brushed, small noise panel, and full-face corridor perspective texture at ten matched poses | The perspective texture added 1.07 m median overestimation versus brushed and increased error at every pose. This is a perception result from one simulated approach. [Depth maps](data/results/rendered_demo/whole_kiosk_perspective_comparison.png) |
+| Does that depth error affect camera-only navigation? | Paired brushed and perspective runs at 0.25 m/s with a 2.5 m avoidance threshold | Brushed reached the goal. Perspective started turning 1.00 m later and Gazebo recorded chassis contact with the kiosk. One run per surface. [Trajectories](data/results/rendered_demo/perspective_faster_pair_trajectory.png) |
 
 Use the shared-seed results and their uncertainty for benchmark claims.
 The floor-masked reference replay produced 22 zero-forward commands and
@@ -85,11 +89,47 @@ trajectory. The rendered captures and live demos are descriptive examples.
 | Before claiming a calibrated defense | Collect independent fit and validation drives, then assess a candidate on fresh seeds and captures | Keep whole drives in one split. Record clean frame false alarms, corrupted-frame detection, goals, collisions, and safe stops | Whether a candidate improves safety while preserving progress and meets both targets |
 | Before claiming a rendered defense result | Run paired clean and corrupted Gazebo navigation using predicted depth | Match starts, layouts, seeds, planner settings, and scoring across conditions. Confirm which inputs and outcomes are logged | Whether the proxy result transfers to closed-loop navigation with rendered images |
 
-For the presentation, use the stationary comparison image, the proxy outcome
-figure, and the rendered wall collision as the three main pieces of evidence. Report
-each result with its condition and scope. Keep a new experiment only if it
-answers a question that these results leave open.
-[Reproduction commands and artifacts](README.md#presentation-status-and-next-steps)
+### Does odometry help the range estimator?
+
+We replayed one 120-frame Gazebo drive through raw range, a three-frame
+median, and the odometry-aided Kalman filter with defenses off. We scored
+all three on the same valid sector samples against Gazebo reference depth.
+The filter beat the median during both straight motion and turns. Relative
+to raw range, it reduced turn MAE from 0.461 to 0.449 m and increased
+straight MAE from 0.478 to 0.528 m. Present this as a phase-dependent result
+from one recorded drive.
+[Estimator figure](data/results/rendered_demo/gazebo_range_estimators.png) ·
+[Protocol and results](REPORT.md#offline-gazebo-range-estimator-comparison)
+
+### Slide sequence
+
+1. **Motivation.** Show the kiosk and ask what happens when a moving robot
+   trusts a camera's estimate of obstacle distance. Establish why wheel
+   odometry supplies a useful motion cue.
+2. **Method.** Show RGB entering Depth Anything V2, the conversion to
+   obstacle sectors, and the planner's velocity command. Add the odometry
+   predictor and gates as the defense branch. Explain that a persistent
+   disagreement can slow or stop the robot.
+3. **Perception evidence.** Show the close-range brushed and perspective
+   RGB/depth maps on a shared scale. At 0.31 m reference depth, the model
+   estimated 0.36 m for brushed and 1.84 m for perspective. This slide
+   demonstrates a depth error on unchanged geometry.
+   [Close-range depth maps](data/results/rendered_demo/perspective_close_depth.png)
+4. **Navigation evidence.** Show the faster matched pair with the turn
+   markers and recorded kiosk contact. State the controller settings
+   and that the result comes from one pair.
+   [Existing trajectory comparison](data/results/rendered_demo/perspective_faster_pair_trajectory.png)
+5. **Estimator check.** Show the straight and turn MAE bars. The Kalman
+   filter beat median smoothing, with mixed results versus raw range.
+   [Estimator figure](data/results/rendered_demo/gazebo_range_estimators.png)
+6. **Defense trade-off.** Use the shared-seed proxy results to show how the
+   gates reduced collisions while making clean runs stop. Use the live NIS
+   replay to explain why clean geometry can also trigger flags.
+   [Proxy outcomes](REPORT.md#navigation-and-defense-outcomes) ·
+   [NIS replay](REPORT.md#nis-replay-with-matched-simulator-depth)
+7. **Conclusion.** Connect the measured depth bias to the later turn and
+   contact observed under the faster settings. Summarize the defense's
+   clean-progress problem and state how many starts support each result.
 
 ## 4. Conclusion
 
@@ -102,5 +142,9 @@ depth on both rendered captures. Early live camera-only runs collided.
 With the goal scan and independent odometry steering, four clean starts
 in the same corridor reached the goal without recorded chassis contact.
 
-The next rendered experiment pairs clean and poster conditions using those
-same starts and planner settings. A rendered poster effect remains unverified.
+The full-face perspective texture also increased close-range depth error
+in six matched Gazebo poses. In the faster navigation pair, brushed metal
+reached the goal and the perspective-textured kiosk was hit after a later
+avoidance turn. That navigation result covers one start. The offline
+estimator comparison also showed that the Kalman filter's accuracy
+relative to raw range depended on the motion phase.

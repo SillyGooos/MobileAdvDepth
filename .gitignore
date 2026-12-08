@@ -28,3 +28,5 @@ install/
 
 # Project-local skill guide — not committed
 skill.md
+
+/pretrained/unidepth_v2_vits14/
